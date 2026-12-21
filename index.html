@@ -716,7 +716,7 @@
           '</div>',
       )
     }
-    function special(l = {}) {
+    function special(l = {}, finishing = false) {
       const t = $('form').elements.t.value
       $('special').innerHTML =
         t === 'حصاد'
@@ -729,9 +729,47 @@
                 (Object.keys(f.stock).length
                   ? btn('＋ صنف من المخزن', 'mix()')
                   : '<small>لصرف خامات أضفها في المخزن أولاً</small>') +
-                '<p id="total"></p>'
+                '<p id="total"></p>' +
+                (t === 'تسميد' ? '' : pair(
+                  field('tankLitres', 'سعة التنك (لتر، اختياري)', l.tankLitres || '', 'number', 'min=".001" step=".001" max="999999"'),
+                  field('tankCount', 'عدد التنكات (يقبل الكسور)', l.tankCount || '', 'number', 'min=".001" step=".001" max="999999"')
+                )) +
+                (finishing && l.basis !== 'لكل فدان' && l.items?.length
+                  ? '<small>أدخل كمية كل صنف المنفذة فعلاً؛ لم ننسخ إجمالي الخطة.</small>' : '')
               : ''
-      if ($('mixes')) for (const a of l.items || []) mix({ n: a.n, q: a.rate ?? a.q })
+      if ($('mixes')) for (const a of l.items || []) mix({ n: a.n, q: finishing && l.basis !== 'لكل فدان' ? '' : a.rate ?? a.q })
+    }
+    function plannedRemainder(plan, actual, finishing) {
+      if (!finishing) return null
+      check(plan?.plan && !actual.plan, 'اختر عملية مخططة للتنفيذ')
+      check(plan.t === actual.t && plan.zone === actual.zone, 'نفّذ نفس الخدمة والحوشة؛ عدّل الخطة أولاً إذا تغيرت.')
+      const planned = Number(plan.area), executed = Number(actual.area)
+      if (!planned) return null
+      check(executed > 0 && executed <= planned, 'المساحة المنفذة لازم تكون أكبر من صفر ولا تتعدى الخطة.')
+      const area = round(planned - executed)
+      if (!area) return null
+      const ratio = area / planned
+      return {
+        ...plan,
+        area: String(area),
+        remainingPlan: true,
+        items: (plan.items || []).map(a => {
+          const q = round(plan.basis === 'لكل فدان' ? (a.rate ?? a.q / planned) * area : a.q * ratio)
+          return { ...a, q, rate: plan.basis === 'لكل فدان' ? (a.rate ?? a.q / planned) : q }
+        }).filter(a => a.q > 0),
+        qty: round((plan.qty || 0) * ratio),
+        hours: round((plan.hours || 0) * ratio),
+        tankCount: round((plan.tankCount || 0) * ratio),
+      }
+    }
+    function applyOperation(x, index, record, finishing) {
+      const previous = x.logs[index]
+      const remaining = plannedRemainder(previous, record, finishing)
+      effect(x, previous, -1)
+      effect(x, record, 1)
+      x.logs[index < 0 ? x.logs.length : index] = record
+      if (remaining) x.logs.push(remaining)
+      return remaining
     }
     function effect(x, l, sign) {
       if (!l || l.plan) return
@@ -769,7 +807,8 @@
         finish ? 'تأكيد التنفيذ' : i < 0 ? 'تسجيل عملية' : 'تعديل العملية',
         pair(
           select('t', 'الخدمة', types, l.t),
-          select('state', 'الحالة', ['منفذ', 'مخطط'], l.plan && !finish ? 'مخطط' : 'منفذ'),
+          finish ? '<input type="hidden" name="state" value="منفذ"><p>تسجيل الكميات والمساحة الفعلية</p>' :
+            select('state', 'الحالة', ['منفذ', 'مخطط'], l.plan ? 'مخطط' : 'منفذ'),
         ) +
           dateInput(finish ? day() : l.date) +
           select('zone', 'الموقع', zones, l.zone) +
@@ -780,7 +819,11 @@
             'number',
             'min=".001" step=".001" max="999999999"',
           ) +
-          '<div id="special"></div><label>الملاحظات<textarea name="m">' +
+          (finish && l.area ? '<small>المساحة المخططة: ' + esc(l.area) + ' فدان. الباقي يفضل في الخطة عند التنفيذ الجزئي.</small>' : '') +
+          '<div id="special"></div>' +
+          pair(field('contractor', 'المقاول الخارجي (اختياري)', l.contractor, 'text', 'maxlength="120"'),
+               field('crew', 'عدد العمال (اختياري)', l.crew || '', 'number', 'min="1" step="1" max="99999"')) +
+          '<label>الملاحظات<textarea name="m">' +
           esc(l.m) +
           '</textarea></label>' +
           field('photo', 'صورة ميدانية (اختياري)', '', 'file', 'accept="image/*"') +
@@ -796,7 +839,9 @@
             check(q > 0, 'أدخل المساحة والكمية بدقة لا تقل عن 0.001 كجم')
             return { n: row.querySelector('select').value, rate, q }
           })
-          check(v.m || v.qty || v.hours || items.length, 'اكتب التفاصيل أو أضف صنفاً')
+          const tankLitres = +v.tankLitres || 0, tankCount = +v.tankCount || 0
+          check((tankLitres === 0 && tankCount === 0) || (tankLitres > 0 && tankCount > 0), 'أدخل سعة التنك وعدد التنكات معًا.')
+          check(v.m || v.qty || v.hours || items.length || tankLitres || v.contractor, 'اكتب التفاصيل أو أضف صنفاً')
           const img = (await picture(v.photo)) || (v.clear ? '' : l.img || '')
           const record = {
             t: v.t,
@@ -811,12 +856,13 @@
             qty: +v.qty || 0,
             hours: +v.hours || 0,
             flow: +v.flow || 0,
+            tankLitres,
+            tankCount,
+            contractor: v.contractor || '',
+            crew: +v.crew || 0,
+            remainingPlan: plan && !!l.remainingPlan,
           }
-          transact((x) => {
-            effect(x, x.logs[i], -1)
-            effect(x, record, 1)
-            x.logs[i < 0 ? x.logs.length : i] = record
-          })
+          transact((x) => applyOperation(x, i, record, finish))
         },
       )
       const el = $('form').elements
@@ -828,7 +874,7 @@
         el.area.value = f.zones.find((z) => z.n === el.zone.value)?.area || ''
         updateTotal()
       }
-      special(l)
+      special(finish ? { ...l, qty: '', hours: '', tankCount: '' } : l, finish)
       $('fields').oninput = updateTotal
       updateTotal()
     }
@@ -930,6 +976,9 @@
         ...(l.items || []).map(
           (a) => a.n + ' ' + a.q + ' كجم' + (l.basis === 'لكل فدان' ? ' (' + a.rate + ' كجم/فدان)' : ''),
         ),
+        l.tankLitres && l.tankCount && fmt(l.tankCount) + ' تنك × ' + fmt(l.tankLitres) + ' لتر = ' + fmt(l.tankCount * l.tankLitres) + ' لتر',
+        l.contractor && 'مقاول: ' + l.contractor,
+        l.crew && l.crew + ' عامل',
         l.m,
         l.note,
       ]
@@ -985,7 +1034,7 @@
     }
     function logView({ l, i }) {
       const overdue = l.plan && l.date < day()
-      return `<article><div class="row"><b>${esc(l.t)} • ${esc(l.zone || 'عام')}</b><span class="tag ${l.plan ? 'warn' : ''}">${overdue ? 'متأخر' : l.plan ? 'مخطط' : 'منفذ'}</span></div>
+      return `<article><div class="row"><b>${esc(l.t)} • ${esc(l.zone || 'عام')}</b><span class="tag ${l.plan ? 'warn' : ''}">${overdue ? 'متأخر' : l.remainingPlan ? 'متبقي من الخطة' : l.plan ? 'مخطط' : 'منفذ'}</span></div>
  <small>${esc(l.date || l.d)}</small><p>${esc(details(l))}</p>${/^data:image\/(jpeg|png|webp);base64,/.test(l.img) ? '<img alt="صورة ميدانية" loading="lazy" src="' + esc(l.img) + '">' : ''}
  ${page === 7 ? '' : (l.plan ? btn('تسجيل التنفيذ', 'operation(' + i + ',true)', 'primary') : '') + (l.date ? actions('operation', 'logs', i) : btn('ملاحظة', 'operation(' + i + ')'))}</article>`
     }
