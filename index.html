@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AGRO-AI SUPREME V67 | المهندس سامي</title>
+    <title>AGRO-AI SUPREME V68 | المهندس سامي</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
@@ -81,7 +81,15 @@
     </div>
 </div>
 
-<div id="farmsPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>إدارة المزارع</h4></div><div class="panel-glass"><label class="small fw-bold mb-2">إضافة مزرعة جديدة:</label><div class="d-flex gap-2 mb-3"><input type="text" id="newFarmName" class="form-control" placeholder="اسم المزرعة.."><button class="btn btn-success rounded-pill px-4" onclick="addFarm()">إضافة</button></div><hr><label class="small fw-bold mb-2">قائمة المزارع:</label><div id="frmL"></div></div><button class="btn btn-outline-danger w-100 mt-3 rounded-pill" onclick="exportDB()">نسخة احتياطية JSON</button></div>
+<div id="farmsPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>إدارة المزارع</h4></div><div class="panel-glass"><label class="small fw-bold mb-2">إضافة مزرعة جديدة:</label><div class="d-flex gap-2 mb-3"><input type="text" id="newFarmName" class="form-control" placeholder="اسم المزرعة.."><button class="btn btn-success rounded-pill px-4" onclick="addFarm()">إضافة</button></div><hr><label class="small fw-bold mb-2">قائمة المزارع:</label><div id="frmL"></div></div><button class="btn btn-outline-danger w-100 mt-3 rounded-pill" onclick="exportDB()">تنزيل نسخة احتياطية (JSON)</button>
+<details class="panel-glass mt-3">
+<summary class="fw-bold">إدارة السجلات القديمة</summary>
+<p class="small mt-2">التصفير يمسح المزارع وكل سجلاتها من هذا المتصفح فقط، بما فيها العمليات والعمالة والمالية والمخزون. يحفظ التطبيق نسخة للاسترجاع على نفس المتصفح قبل المسح. نزّل نسخة على جهازك أيضًا.</p>
+<label for="reset-agro-confirm" class="form-label">اكتب «تصفير» للتأكيد</label>
+<input id="reset-agro-confirm" type="text" class="form-control mb-2" autocomplete="off">
+<button class="btn btn-danger w-100 mb-2" onclick="resetAgroRecords()">تصفير كل السجلات</button>
+<button class="btn btn-outline-primary w-100" onclick="restoreAgroRecords()">استرجاع النسخة المحفوظة</button>
+</details></div>
 <div id="opPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4 id="opTitleHeader" class="fw-bold mb-0 text-success"></h4></div><div id="opFields"></div><div id="fertilizerSection" style="display:none;" class="mb-3"><div id="fRows"></div><button class="btn btn-outline-primary btn-sm rounded-pill w-100 mt-2" onclick="addFertilizerRow()">+ إضافة سماد للخلطة</button></div><div class="panel-glass mt-3"><label class="small fw-bold mb-2">توثيق بالصورة:</label><input type="file" id="opImgIn" class="form-control" accept="image/*" onchange="previewImg(this)"><img id="imgPrev" class="img-preview"></div><button class="btn btn-success w-100 py-3 rounded-pill fw-bold mt-4 shadow" onclick="finalSave()">حفظ العملية</button></div>
 <div id="archivePage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>الأرشيف والتعديل</h4></div><div id="archL"></div></div>
 <div id="staffPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>العمالة</h4></div><div class="panel-glass"><input type="text" id="wNameIn" class="form-control mb-2" list="workersList" placeholder="اسم العامل.."><datalist id="workersList"></datalist><div class="row g-2 mb-3"><div class="col-6"><input type="date" id="wStartDate" class="form-control" value="2026-01-01"></div><div class="col-6"><input type="number" id="wRate" class="form-control" placeholder="اليومية"></div></div><div class="d-flex gap-2"><button class="btn btn-success flex-grow-1 rounded-pill" onclick="logWorker('حضور')">حضور</button><button class="btn btn-danger flex-grow-1 rounded-pill" onclick="logWorker('غياب')">غياب</button></div><div class="table-responsive mt-3"><table class="table table-sm text-center small"><thead class="table-dark"><tr><th>العامل</th><th>المدة</th><th>ح</th><th>غ</th><th>المبلغ</th><th>تعديل</th></tr></thead><tbody id="wTable"></tbody></table></div></div></div>
@@ -97,8 +105,10 @@
 
 <script>
     const ST_KEY = 'AGRO_AI_PERMANENT_SAMI';
-    let db = JSON.parse(localStorage.getItem(ST_KEY)) || { cur: '', farms: {} };
-    let activeOpT = ''; let editingIdx = -1; let currentImgData = "";
+    const RESET_BACKUP_KEY = ST_KEY + '_BEFORE_RESET';
+    const emptyAgroDB = () => ({ cur: '', farms: {} });
+    let db = JSON.parse(localStorage.getItem(ST_KEY)) || emptyAgroDB();
+    let activeOpT = ''; let editingIdx = -1; let currentImgData = ""; let editingZone = null;
 
     function showNotify(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.style.display = 'block'; setTimeout(() => { t.style.display = 'none'; }, 3000); }
     function sync() { try { localStorage.setItem(ST_KEY, JSON.stringify(db)); } catch(e) { showNotify("الذاكرة ممتلئة!"); } }
@@ -106,7 +116,7 @@
         if(!db.cur && id !== 'farmsPage') { showNotify("أضف مزرعة أولاً"); return openPage('farmsPage'); }
         document.querySelectorAll('.page-full').forEach(p => p.classList.remove('active')); 
         document.getElementById(id).classList.add('active'); 
-        if(id==='archivePage') renderArch(); if(id==='staffPage') renderStaff(); if(id==='zonesPage') renderZones(); if(id==='stockPage') renderStk(); if(id==='financePage') renderFin(); if(id==='toolsPage') renderTools(); if(id==='farmsPage') renderFrms(); 
+        if(id==='archivePage') renderArch(); if(id==='staffPage') renderStaff(); if(id==='zonesPage') { editingZone = null; for (const field of ['zName','zTrees','zType']) document.getElementById(field).value = ''; renderZones(); } if(id==='stockPage') renderStk(); if(id==='financePage') renderFin(); if(id==='toolsPage') renderTools(); if(id==='farmsPage') renderFrms(); 
     }
     function goHome() { if(!db.cur) return openPage('farmsPage'); document.querySelectorAll('.page-full').forEach(p => p.classList.remove('active')); renderHome(); editingIdx = -1; currentImgData=""; }
 
@@ -163,16 +173,99 @@
     function logWorker(s) { let n=document.getElementById('wNameIn').value, r=document.getElementById('wRate').value, sd=document.getElementById('wStartDate').value; if(!n||!r) return; db.farms[db.cur].staff.push({n,s,r:parseFloat(r),start:sd||'2026-01-01',d:new Date().toISOString()}); sync(); renderStaff(); }
     function renderStaff() { let res = {}; let list = document.getElementById('workersList'); if(list) list.innerHTML=''; db.farms[db.cur].staff.forEach(e => { if(!res[e.n]) { let d1=new Date(e.start); let diff=isNaN(d1.getTime())?1:Math.floor((new Date()-d1)/86400000)+1; res[e.n]={ح:0,غ:0,r:e.r,total:diff}; if(list) list.innerHTML+=`<option value="${e.n}">`; } if(e.s==='حضور') res[e.n].ح++; else res[e.n].غ++; }); document.getElementById('wTable').innerHTML = Object.keys(res).map(n => `<tr><td>${n}</td><td>${res[n].total} يوم</td><td>${res[n].ح}</td><td>${res[n].غ}</td><td>${res[n].ح*res[n].r} ج</td><td><button class="btn btn-sm btn-warning" onclick="editW('${n}')">تعديل</button></td></tr>`).join(''); }
     function editW(n) { let p=prompt("حضور:"), a=prompt("غياب:"); if(p==null||a==null)return; let workers=db.farms[db.cur].staff.filter(w=>w.n===n); if(workers.length>0){ let b=workers[0]; db.farms[db.cur].staff=db.farms[db.cur].staff.filter(w=>w.n !== n); for(let i=0;i<parseInt(p);i++) db.farms[db.cur].staff.push({...b,s:'حضور'}); for(let i=0;i<parseInt(a);i++) db.farms[db.cur].staff.push({...b,s:'غياب'}); sync(); renderStaff(); } }
-    function addZone() { let n=document.getElementById('zName').value, t=document.getElementById('zTrees').value, ty=document.getElementById('zType').value; if(n&&t){ if(!db.farms[db.cur].zones)db.farms[db.cur].zones=[]; db.farms[db.cur].zones.push({n,t,ty}); sync(); renderZones(); } }
+    function addZone() {
+        const n = document.getElementById('zName').value.trim();
+        const t = document.getElementById('zTrees').value;
+        const ty = document.getElementById('zType').value.trim();
+        if (!n || t === '' || !Number.isSafeInteger(Number(t)) || Number(t) < 0) {
+            return showNotify('اكتب اسم الحوض وعدد أشجار صحيح.');
+        }
+        const before = db;
+        const updated = JSON.parse(JSON.stringify(before));
+        const zones = updated.farms[updated.cur].zones ??= [];
+        if (editingZone !== null && editingZone.farm === updated.cur && zones[editingZone.index]) {
+            zones[editingZone.index] = { ...zones[editingZone.index], n, t, ty };
+        } else {
+            zones.push({ n, t, ty });
+        }
+        try {
+            localStorage.setItem(ST_KEY, JSON.stringify(updated));
+        } catch {
+            return showNotify('تعذر حفظ الحوض؛ السجلات لم تتغير.');
+        }
+        db = updated;
+        editingZone = null;
+        for (const field of ['zName','zTrees','zType']) document.getElementById(field).value = '';
+        renderZones();
+        showNotify('تم حفظ الحوض.');
+    }
     function renderZones() { document.getElementById('zonesList').innerHTML = (db.farms[db.cur].zones||[]).map((z,i) => `<div class="panel-glass d-flex justify-content-between align-items-center"><div><b>${z.n} (${z.ty||'صنف'})</b><br><small>${z.t} شجرة</small></div><button class="btn btn-sm btn-warning" onclick="editZ(${i})">تعديل</button></div>`).join(''); }
-    function editZ(i) { let z=db.farms[db.cur].zones[i]; document.getElementById('zName').value=z.n; document.getElementById('zTrees').value=z.t; document.getElementById('zType').value=z.ty; db.farms[db.cur].zones.splice(i,1); renderZones(); }
+    function editZ(i) { let z=db.farms[db.cur].zones[i]; document.getElementById('zName').value=z.n; document.getElementById('zTrees').value=z.t; document.getElementById('zType').value=z.ty; editingZone = { farm: db.cur, index: i }; }
     function addTool() { let n=document.getElementById('tName').value, q=document.getElementById('tQty').value; if(n&&q){ if(!db.farms[db.cur].tools)db.farms[db.cur].tools={}; db.farms[db.cur].tools[n]=(db.farms[db.cur].tools[n]||0)+parseInt(q); sync(); renderTools(); } }
     function renderTools() { document.getElementById('toolsList').innerHTML=Object.keys(db.farms[db.cur].tools||{}).map(k=>`<div class="panel-glass d-flex justify-content-between"><b>${k}</b><span>${db.farms[db.cur].tools[k]}</span></div>`).join(''); }
     function addFin() { let a=document.getElementById('fA').value, t=document.getElementById('fT').value, d=document.getElementById('fD').value; if(a&&d){ db.farms[db.cur].fin.push({a:(t==='إيراد'?1:-1)*parseFloat(a),d,dt:new Date().toLocaleDateString('ar-EG')}); sync(); showNotify("تم الحفظ"); } }
     function renderFin() { document.getElementById('fL').innerHTML=(db.farms[db.cur].fin||[]).map(m=>`<div class="panel-glass d-flex justify-content-between small"><b>${m.d}</b><span class="${m.a>0?'text-success':'text-danger'}">${m.a}</span></div>`).reverse().join(''); }
     function renderHome() { if(!db.cur) return; const f=db.farms[db.cur]; document.getElementById('hFarmName').innerText=f.name; document.getElementById('vKg').innerText=f.kg; document.getElementById('vStk').innerText=Object.keys(f.stock).length; let c=0; (f.fin||[]).forEach(i=>c+=i.a); document.getElementById('vCash').innerText=c; }
     function genReport() { let h=`<div dir="rtl" style="padding:20px;"><h2>تقرير المزرعة: ${db.farms[db.cur].name}</h2><table border="1" style="width:100%; border-collapse:collapse;"><tr><th>التاريخ</th><th>العملية</th><th>التفاصيل</th></tr>`; (db.farms[db.cur].logs||[]).forEach(l=>{ h+=`<tr><td>${l.d}</td><td>${l.t}</td><td>${l.m} ${l.img?`<br><img src="${l.img}" style="width:100px;">`:''}</td></tr>`; }); html2pdf().from(h+"</table></div>").save(`Report_${db.farms[db.cur].name}.pdf`); }
-    function exportDB() { const b = new Blob([JSON.stringify(db)], {type:"application/json"}); const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download=`AgroBackup.json`; a.click(); }
+    function exportDB() {
+        const b = new Blob([JSON.stringify(db)], {type:'application/json'});
+        const a = document.createElement('a');
+        const url = URL.createObjectURL(b);
+        a.href = url;
+        a.download = 'AgroBackup-' + new Date().toISOString().slice(0,10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+    function resetAgroRecords() {
+        const ctl = document.getElementById('reset-agro-confirm');
+        if (ctl.value.trim() !== 'تصفير') return showNotify('اكتب «تصفير» للتأكيد.');
+        const raw = JSON.stringify(db);
+        try {
+            const stored = localStorage.getItem(ST_KEY);
+            if (stored !== null && JSON.stringify(JSON.parse(stored)) !== raw) {
+                return showNotify('السجلات اتغيرت في نافذة أخرى أو فيها تغييرات غير محفوظة. راجع البيانات قبل التصفير.');
+            }
+            if (!Object.keys(db.farms).length) return showNotify('لا توجد سجلات لتصفيرها.');
+            localStorage.setItem(RESET_BACKUP_KEY, raw);
+            if (localStorage.getItem(RESET_BACKUP_KEY) !== raw) throw new Error('backup');
+            const cleared = emptyAgroDB();
+            localStorage.setItem(ST_KEY, JSON.stringify(cleared));
+            db = cleared;
+        } catch {
+            return showNotify('تعذر حفظ النسخة أو التصفير؛ السجلات الأصلية لم تُمسح.');
+        }
+        ctl.value = '';
+        editingIdx = -1;
+        currentImgData = '';
+        for (const id of ['hFarmName', 'vKg', 'vStk', 'vCash']) {
+            document.getElementById(id).textContent = id === 'hFarmName' ? 'اختر مزرعة' : '0';
+        }
+        openPage('farmsPage');
+        showNotify('تم تصفير السجلات؛ النسخة الاحتياطية محفوظة على هذا المتصفح.');
+    }
+    function restoreAgroRecords() {
+        try {
+            const stored = JSON.parse(localStorage.getItem(ST_KEY)) || emptyAgroDB();
+            if (Object.keys(db.farms).length || Object.keys(stored.farms).length) {
+                return showNotify('الاسترجاع متاح فقط إذا مفيش سجلات حالية، عشان ما يستبدلهاش.');
+            }
+            const backup = localStorage.getItem(RESET_BACKUP_KEY);
+            if (!backup) return showNotify('لا توجد نسخة محفوظة على هذا المتصفح.');
+            const restored = JSON.parse(backup);
+            if (!restored.farms || !Object.keys(restored.farms).length) {
+                return showNotify('النسخة الاحتياطية فارغة أو غير صالحة.');
+            }
+            if (!Object.hasOwn(restored.farms, restored.cur)) restored.cur = Object.keys(restored.farms)[0];
+            localStorage.setItem(ST_KEY, JSON.stringify(restored));
+            db = restored;
+        } catch {
+            return showNotify('تعذر استرجاع النسخة؛ لم تتغير السجلات الحالية.');
+        }
+        goHome();
+        showNotify('تم استرجاع سجلات المزارع.');
+    }
     navigator.geolocation.getCurrentPosition(p => { fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current_weather=true`).then(r=>r.json()).then(d=>{ document.getElementById('hWeather').innerText=`حرارة الموقع: ${d.current_weather.temperature}°C`; }); });
     renderHome();
 </script>
