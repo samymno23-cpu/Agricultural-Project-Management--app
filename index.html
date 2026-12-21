@@ -83,7 +83,12 @@
 
 <div id="farmsPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>إدارة المزارع</h4></div><div class="panel-glass"><label class="small fw-bold mb-2">إضافة مزرعة جديدة:</label><div class="d-flex gap-2 mb-3"><input type="text" id="newFarmName" class="form-control" placeholder="اسم المزرعة.."><button class="btn btn-success rounded-pill px-4" onclick="addFarm()">إضافة</button></div><hr><label class="small fw-bold mb-2">قائمة المزارع:</label><div id="frmL"></div></div><button class="btn btn-outline-danger w-100 mt-3 rounded-pill" onclick="exportDB()">نسخة احتياطية JSON</button></div>
 <div id="opPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4 id="opTitleHeader" class="fw-bold mb-0 text-success"></h4></div><div id="opFields"></div><div id="fertilizerSection" style="display:none;" class="mb-3"><div id="fRows"></div><button class="btn btn-outline-primary btn-sm rounded-pill w-100 mt-2" onclick="addFertilizerRow()">+ إضافة سماد للخلطة</button></div><div class="panel-glass mt-3"><label class="small fw-bold mb-2">توثيق بالصورة:</label><input type="file" id="opImgIn" class="form-control" accept="image/*" onchange="previewImg(this)"><img id="imgPrev" class="img-preview"></div><button class="btn btn-success w-100 py-3 rounded-pill fw-bold mt-4 shadow" onclick="finalSave()">حفظ العملية</button></div>
-<div id="archivePage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>الأرشيف والتعديل</h4></div><div id="archL"></div></div>
+<div id="archivePage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>الأرشيف والتعديل</h4></div>
+<div class="panel-glass d-flex flex-wrap gap-2 align-items-center">
+<button type="button" id="archiveRemoveBtn" class="btn btn-outline-danger" onclick="removeSelectedLogs()" disabled>حذف المحدد</button>
+<button type="button" id="archiveRestoreBtn" class="btn btn-outline-primary" onclick="restoreRemovedLogs()" hidden>استرجاع آخر دفعة محذوفة</button>
+<small class="text-muted w-100">علّم على العمليات اللي عايز تشيلها من الأرشيف. المخزون والمالية والمحصول مش هيتغيروا.</small>
+</div><div id="archL"></div></div>
 <div id="staffPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>العمالة</h4></div><div class="panel-glass"><input type="text" id="wNameIn" class="form-control mb-2" list="workersList" placeholder="اسم العامل.."><datalist id="workersList"></datalist><div class="row g-2 mb-3"><div class="col-6"><input type="date" id="wStartDate" class="form-control" value="2026-01-01"></div><div class="col-6"><input type="number" id="wRate" class="form-control" placeholder="اليومية"></div></div><div class="d-flex gap-2"><button class="btn btn-success flex-grow-1 rounded-pill" onclick="logWorker('حضور')">حضور</button><button class="btn btn-danger flex-grow-1 rounded-pill" onclick="logWorker('غياب')">غياب</button></div><div class="table-responsive mt-3"><table class="table table-sm text-center small"><thead class="table-dark"><tr><th>العامل</th><th>المدة</th><th>ح</th><th>غ</th><th>المبلغ</th><th>تعديل</th></tr></thead><tbody id="wTable"></tbody></table></div></div></div>
 <div id="zonesPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>الأحواض</h4></div><div class="panel-glass"><input type="text" id="zName" class="form-control mb-2" placeholder="اسم الحوض"><div class="row g-2 mb-3"><div class="col-6"><input type="number" id="zTrees" class="form-control" placeholder="الأشجار"></div><div class="col-6"><input type="text" id="zType" class="form-control" placeholder="الصنف"></div></div><button class="btn btn-success w-100 rounded-pill" onclick="addZone()">حفظ</button></div><div id="zonesList"></div></div>
 <div id="toolsPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>مخزن الأدوات</h4></div><div class="panel-glass"><input type="text" id="tName" class="form-control mb-2" placeholder="اسم الأداة"><input type="number" id="tQty" class="form-control mb-3" placeholder="العدد"><button class="btn btn-primary w-100 rounded-pill" onclick="addTool()">إضافة</button></div><div id="toolsList"></div></div>
@@ -159,7 +164,74 @@
         else { f.logs[editingIdx].m = msg; f.logs[editingIdx].img = currentImgData; }
         sync(); goHome(); showNotify("تم الحفظ");
     }
-    function renderArch() { document.getElementById('archL').innerHTML = (db.farms[db.cur].logs || []).map((l, i) => `<div class="panel-glass shadow-sm"><div class="d-flex justify-content-between align-items-start"><div><span class="badge bg-success mb-2">${l.t}</span><br><b>${l.m}</b><br><small class="text-muted">${l.d}</small></div><button class="btn btn-sm btn-warning rounded-pill px-3" onclick="startOp('${l.t}', ${i})">تعديل</button></div>${l.img ? `<img src="${l.img}" class="img-preview" style="display:block;">` : ''}</div>`).reverse().join(''); }
+    let archiveView = null;
+    function archiveEscape(value) {
+        return String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+    }
+    function archiveSelection() {
+        return Array.from(document.querySelectorAll('#archL .archive-pick:checked'), x => Number(x.value));
+    }
+    function archiveUpdateSelection() {
+        const count = archiveSelection().length;
+        const button = document.getElementById('archiveRemoveBtn');
+        button.disabled = count === 0;
+        button.textContent = count ? 'حذف المحدد (' + count + ')' : 'حذف المحدد';
+    }
+    function renderArch() {
+        const farm = db.farms[db.cur];
+        const records = farm.logs || [];
+        archiveView = { farm: db.cur, entries: JSON.stringify(records) };
+        document.getElementById('archL').innerHTML = records.map((l,i) => {
+            const src = typeof l.img === 'string' && /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(l.img) ? l.img : '';
+            return `<article class="panel-glass shadow-sm"><div class="d-flex justify-content-between gap-2 align-items-start"><div><span class="badge bg-success mb-2">${archiveEscape(l.t)}</span><br><b>${archiveEscape(l.m)}</b><br><small class="text-muted">${archiveEscape(l.d)}</small></div><button type="button" class="btn btn-sm btn-warning rounded-pill px-3" onclick="editArchivedLog(${i})">تعديل</button></div>${src ? `<img src="${src}" class="img-preview" style="display:block;" alt="صورة توثيق العملية">` : ''}<label class="d-flex gap-2 align-items-center mt-2"><input class="archive-pick form-check-input" type="checkbox" value="${i}" onchange="archiveUpdateSelection()">تحديد للحذف</label></article>`;
+        }).reverse().join('') || '<p class="panel-glass">لا توجد عمليات في الأرشيف.</p>';
+        document.getElementById('archiveRestoreBtn').hidden = !(farm.removedLogBatches || []).length;
+        archiveUpdateSelection();
+    }
+    function editArchivedLog(index) {
+        const record = db.farms[db.cur].logs[index];
+        if (record) startOp(record.t, index);
+    }
+    function commitArchiveChange(change) {
+        try {
+            const before = JSON.stringify(db);
+            const stored = localStorage.getItem(ST_KEY);
+            if (stored === null || JSON.stringify(JSON.parse(stored)) !== before)
+                throw Error('البيانات اتغيرت أو فيها تغييرات غير محفوظة. راجعها قبل الإجراء.');
+            const updated = JSON.parse(before);
+            const farm = updated.farms[updated.cur];
+            const outcome = change(farm);
+            localStorage.setItem(ST_KEY, JSON.stringify(updated));
+            db = updated;
+            renderArch();
+            showNotify(outcome);
+        } catch (err) {
+            showNotify(err.name === 'QuotaExceededError' ? 'مساحة التخزين غير كافية؛ لم يتم تغيير السجلات.' : err.message);
+        }
+    }
+    function removeSelectedLogs() {
+        const indices = new Set(archiveSelection());
+        if (!indices.size) return;
+        const farm = db.farms[db.cur];
+        if (!archiveView || archiveView.farm !== db.cur || archiveView.entries !== JSON.stringify(farm.logs || []) ||
+            [...indices].some(i => !Number.isInteger(i) || i < 0 || i >= farm.logs.length))
+            return showNotify('الأرشيف اتغير. افتحه من جديد وحدد العمليات مرة تانية.');
+        if (!confirm('حذف ' + indices.size + ' عملية من الأرشيف؟ هيفضل ممكن تسترجعها. الأرصدة مش هتتغير.')) return;
+        commitArchiveChange(f => {
+            f.removedLogBatches ??= [];
+            f.removedLogBatches.push(f.logs.flatMap((entry,i) => indices.has(i) ? [{ index:i, entry }] : []));
+            f.logs = f.logs.filter((_,i) => !indices.has(i));
+            return 'اتشال ' + indices.size + ' من العمليات المحددة. الأرصدة كما هي.';
+        });
+    }
+    function restoreRemovedLogs() {
+        if (!confirm('استرجاع عمليات آخر دفعة للأرشيف بدون تغيير الأرصدة؟')) return;
+        commitArchiveChange(f => {
+            if (!f.removedLogBatches?.length) throw Error('لا توجد عمليات محذوفة للاسترجاع.');
+            for (const {index,entry} of f.removedLogBatches.pop()) f.logs.splice(index,0,entry);
+            return 'تم استرجاع آخر دفعة للأرشيف.';
+        });
+    }
     function logWorker(s) { let n=document.getElementById('wNameIn').value, r=document.getElementById('wRate').value, sd=document.getElementById('wStartDate').value; if(!n||!r) return; db.farms[db.cur].staff.push({n,s,r:parseFloat(r),start:sd||'2026-01-01',d:new Date().toISOString()}); sync(); renderStaff(); }
     function renderStaff() { let res = {}; let list = document.getElementById('workersList'); if(list) list.innerHTML=''; db.farms[db.cur].staff.forEach(e => { if(!res[e.n]) { let d1=new Date(e.start); let diff=isNaN(d1.getTime())?1:Math.floor((new Date()-d1)/86400000)+1; res[e.n]={ح:0,غ:0,r:e.r,total:diff}; if(list) list.innerHTML+=`<option value="${e.n}">`; } if(e.s==='حضور') res[e.n].ح++; else res[e.n].غ++; }); document.getElementById('wTable').innerHTML = Object.keys(res).map(n => `<tr><td>${n}</td><td>${res[n].total} يوم</td><td>${res[n].ح}</td><td>${res[n].غ}</td><td>${res[n].ح*res[n].r} ج</td><td><button class="btn btn-sm btn-warning" onclick="editW('${n}')">تعديل</button></td></tr>`).join(''); }
     function editW(n) { let p=prompt("حضور:"), a=prompt("غياب:"); if(p==null||a==null)return; let workers=db.farms[db.cur].staff.filter(w=>w.n===n); if(workers.length>0){ let b=workers[0]; db.farms[db.cur].staff=db.farms[db.cur].staff.filter(w=>w.n !== n); for(let i=0;i<parseInt(p);i++) db.farms[db.cur].staff.push({...b,s:'حضور'}); for(let i=0;i<parseInt(a);i++) db.farms[db.cur].staff.push({...b,s:'غياب'}); sync(); renderStaff(); } }
