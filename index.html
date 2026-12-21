@@ -1,252 +1,1415 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AGRO-AI SUPREME V67 | المهندس سامي</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <style>
-        :root { --p: #0f3d0e; --gold: #d4af37; --bg: #f8faf8; }
-        body { background: var(--bg); font-family: 'Segoe UI', Tahoma, sans-serif; padding-bottom: 100px; color: #1a1a1a; }
-        .header-royal { background: linear-gradient(135deg, var(--p), #051a05); color: white; padding: 40px 20px; border-radius: 0 0 50px 50px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        .ai-banner { background: #fffcf0; border-right: 6px solid var(--gold); border-radius: 20px; padding: 15px; margin-top: -35px; position: relative; z-index: 10; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
-        .panel-glass { background: white; border-radius: 25px; padding: 20px; box-shadow: 0 8px 25px rgba(0,0,0,0.05); margin-bottom: 20px; border: 1px solid #eee; }
-        .grid-master { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-        .btn-master { border: none; border-radius: 22px; padding: 18px 5px; background: white; box-shadow: 0 4px 12px rgba(0,0,0,0.04); display: flex; flex-direction: column; align-items: center; gap: 8px; transition: 0.2s; color: inherit; text-decoration: none; cursor: pointer; }
-        .btn-master i { font-size: 1.6rem; color: var(--p); }
-        .toast-notify { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: var(--p); color: white; padding: 12px 25px; border-radius: 50px; z-index: 9999; display: none; }
-        .page-full { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); z-index: 5000; overflow-y: auto; padding: 25px; }
-        .page-full.active { display: block; }
-        .nav-dock { background: white; position: fixed; bottom: 0; width: 100%; display: flex; justify-content: space-around; padding: 15px; border-radius: 30px 30px 0 0; box-shadow: 0 -5px 25px rgba(0,0,0,0.05); z-index: 4000; }
-        .f-row { background: #f9f9f9; border-radius: 15px; padding: 10px; margin-bottom: 10px; border: 1px dashed #ccc; }
-        .img-preview { width: 100%; max-height: 180px; object-fit: cover; border-radius: 15px; margin-top: 10px; display: none; border: 2px solid var(--gold); }
-    </style>
-</head>
-<body>
-
-<div id="toast" class="toast-notify"></div>
-
-<div id="homeView">
-    <div class="header-royal"><h4 id="hFarmName" class="fw-bold mb-0">يرجى إضافة مزرعة</h4><div id="hWeather" class="small opacity-75 mt-2">جاري التحديث...</div></div>
-    
-    <div class="container px-3">
-        <div class="ai-banner">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <div class="d-flex align-items-center gap-2 text-success"><i class="fas fa-chart-line"></i> <b class="small">لوحة التحكم الهندسية</b></div>
-                <button class="btn btn-sm btn-dark rounded-pill px-3" onclick="genReport()">تقرير PDF</button>
-            </div>
-            <div class="row g-2 text-center mt-3">
-                <div class="col-4"><div><small class="text-muted d-block small">المحصول</small><b id="vKg" class="text-success fs-6">0</b></div></div>
-                <div class="col-4"><div style="border-right: 1px solid #ddd; border-left: 1px solid #ddd;"><small class="text-muted d-block small">المالية</small><b id="vCash" class="text-danger fs-6">0</b></div></div>
-                <div class="col-4"><div><small class="text-muted d-block small">المخزن</small><b id="vStk" class="text-primary fs-6">0</b></div></div>
-            </div>
-        </div>
-
-        <div class="grid-master mt-4">
-            <button class="btn-master" onclick="startOp('ري')"><i class="fas fa-droplet"></i><span>ري</span></button>
-            <button class="btn-master" onclick="startOp('تسميد')"><i class="fas fa-flask"></i><span>تسميد</span></button>
-            <button class="btn-master" onclick="startOp('رش')"><i class="fas fa-spray-can-sparkles"></i><span>رش</span></button>
-            <button class="btn-master" onclick="startOp('تقليم')"><i class="fas fa-scissors"></i><span>تقليم</span></button>
-            <button class="btn-master" onclick="startOp('صيانة')"><i class="fas fa-tools"></i><span>صيانة</span></button>
-            <button class="btn-master" onclick="startOp('حصاد')"><i class="fas fa-box-open"></i><span>حصاد</span></button>
-            <button class="btn-master" onclick="openPage('staffPage')"><i class="fas fa-users-cog"></i><span>العمالة</span></button>
-            <button class="btn-master" onclick="openPage('zonesPage')"><i class="fas fa-map-marked-alt"></i><span>الأحواض</span></button>
-            <button class="btn-master" onclick="openPage('toolsPage')"><i class="fas fa-toolbox text-primary"></i><span>أدوات</span></button>
-            <button class="btn-master" onclick="openPage('financePage')"><i class="fas fa-sack-dollar"></i><span>المالية</span></button>
-            <button class="btn-master" onclick="openPage('stockPage')"><i class="fas fa-warehouse"></i><span>المخزن</span></button>
-            <button class="btn-master" onclick="startOp('أخرى')"><i class="fas fa-plus-circle"></i><span>أخرى</span></button>
-        </div>
-    </div>
-</div>
-
-<div id="stockPage" class="page-full">
-    <div class="back-nav d-flex gap-3 mb-4 align-items-center"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>إدارة المخزن والتقارير</h4></div>
-    <div class="panel-glass">
-        <label class="small fw-bold">إضافة صنف أو تحديث رصيد:</label>
-        <input type="text" id="skI" class="form-control mb-2" list="stockItemsList" placeholder="اسم السماد.."><datalist id="stockItemsList"></datalist>
-        <input type="number" id="skQ" class="form-control mb-3" placeholder="الكمية المضافة">
-        <button class="btn btn-success w-100 rounded-pill" onclick="addStk()">تحديث الرصيد</button>
-    </div>
-    
-    <div class="panel-glass">
-        <label class="small fw-bold mb-2">الأرصدة الحالية:</label>
-        <div id="skL"></div>
-    </div>
-
-    <div class="panel-glass">
-        <label class="small fw-bold mb-2 text-primary">سجل حركة المخزن (الكمية السابقة والجديدة):</label>
-        <div class="table-responsive"><table class="table table-sm small text-center"><thead class="table-dark"><tr><th>الصنف</th><th>قبل</th><th>+</th><th>الآن</th><th>التاريخ</th></tr></thead><tbody id="skHistory"></tbody></table></div>
-    </div>
-</div>
-
-<div id="farmsPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>إدارة المزارع</h4></div><div class="panel-glass"><label class="small fw-bold mb-2">إضافة مزرعة جديدة:</label><div class="d-flex gap-2 mb-3"><input type="text" id="newFarmName" class="form-control" placeholder="اسم المزرعة.."><button class="btn btn-success rounded-pill px-4" onclick="addFarm()">إضافة</button></div><hr><label class="small fw-bold mb-2">قائمة المزارع:</label><div id="frmL"></div></div><button class="btn btn-outline-danger w-100 mt-3 rounded-pill" onclick="exportDB()">نسخة احتياطية JSON</button></div>
-<div id="opPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4 id="opTitleHeader" class="fw-bold mb-0 text-success"></h4></div><div id="opFields"></div><div id="fertilizerSection" style="display:none;" class="mb-3"><div id="fRows"></div><button class="btn btn-outline-primary btn-sm rounded-pill w-100 mt-2" onclick="addFertilizerRow()">+ إضافة سماد للخلطة</button></div><div class="panel-glass mt-3"><label class="small fw-bold mb-2">توثيق بالصورة:</label><input type="file" id="opImgIn" class="form-control" accept="image/*" onchange="previewImg(this)"><img id="imgPrev" class="img-preview"></div><button class="btn btn-success w-100 py-3 rounded-pill fw-bold mt-4 shadow" onclick="finalSave()">حفظ العملية</button></div>
-<div id="archivePage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>الأرشيف والتعديل</h4></div>
-<div class="panel-glass d-flex flex-wrap gap-2 align-items-center">
-<button type="button" id="archiveRemoveBtn" class="btn btn-outline-danger" onclick="removeSelectedLogs()" disabled>حذف المحدد</button>
-<button type="button" id="archiveRestoreBtn" class="btn btn-outline-primary" onclick="restoreRemovedLogs()" hidden>استرجاع آخر دفعة محذوفة</button>
-<small class="text-muted w-100">علّم على العمليات اللي عايز تشيلها من الأرشيف. المخزون والمالية والمحصول مش هيتغيروا.</small>
-</div><div id="archL"></div></div>
-<div id="staffPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>العمالة</h4></div><div class="panel-glass"><input type="text" id="wNameIn" class="form-control mb-2" list="workersList" placeholder="اسم العامل.."><datalist id="workersList"></datalist><div class="row g-2 mb-3"><div class="col-6"><input type="date" id="wStartDate" class="form-control" value="2026-01-01"></div><div class="col-6"><input type="number" id="wRate" class="form-control" placeholder="اليومية"></div></div><div class="d-flex gap-2"><button class="btn btn-success flex-grow-1 rounded-pill" onclick="logWorker('حضور')">حضور</button><button class="btn btn-danger flex-grow-1 rounded-pill" onclick="logWorker('غياب')">غياب</button></div><div class="table-responsive mt-3"><table class="table table-sm text-center small"><thead class="table-dark"><tr><th>العامل</th><th>المدة</th><th>ح</th><th>غ</th><th>المبلغ</th><th>تعديل</th></tr></thead><tbody id="wTable"></tbody></table></div></div></div>
-<div id="zonesPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>الأحواض</h4></div><div class="panel-glass"><input type="text" id="zName" class="form-control mb-2" placeholder="اسم الحوض"><div class="row g-2 mb-3"><div class="col-6"><input type="number" id="zTrees" class="form-control" placeholder="الأشجار"></div><div class="col-6"><input type="text" id="zType" class="form-control" placeholder="الصنف"></div></div><button class="btn btn-success w-100 rounded-pill" onclick="addZone()">حفظ</button></div><div id="zonesList"></div></div>
-<div id="toolsPage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>مخزن الأدوات</h4></div><div class="panel-glass"><input type="text" id="tName" class="form-control mb-2" placeholder="اسم الأداة"><input type="number" id="tQty" class="form-control mb-3" placeholder="العدد"><button class="btn btn-primary w-100 rounded-pill" onclick="addTool()">إضافة</button></div><div id="toolsList"></div></div>
-<div id="financePage" class="page-full"><div class="back-nav d-flex gap-3 mb-4"><button class="btn btn-outline-dark rounded-circle" onclick="goHome()"><i class="fas fa-arrow-right"></i></button><h4>المالية</h4></div><div class="panel-glass"><input type="number" id="fA" class="form-control mb-2" placeholder="المبلغ"><select id="fT" class="form-select mb-2"><option value="إيراد">إيراد (+)</option><option value="مصروف">مصروف (-)</option></select><input type="text" id="fD" class="form-control mb-3" placeholder="البيان"><button class="btn btn-dark w-100 rounded-pill" onclick="addFin()">حفظ</button></div><div id="fL"></div></div>
-
-<div class="nav-dock">
-    <button class="dock-link" onclick="goHome()"><i class="fas fa-home fs-4"></i></button>
-    <button class="dock-link" onclick="openPage('archivePage')"><i class="fas fa-history fs-4"></i></button>
-    <button class="dock-link" onclick="openPage('farmsPage')"><i class="fas fa-layer-group fs-4"></i></button>
-</div>
-
-<script>
-    const ST_KEY = 'AGRO_AI_PERMANENT_SAMI';
-    let db = JSON.parse(localStorage.getItem(ST_KEY)) || { cur: '', farms: {} };
-    let activeOpT = ''; let editingIdx = -1; let currentImgData = "";
-
-    function showNotify(msg) { const t = document.getElementById('toast'); t.innerText = msg; t.style.display = 'block'; setTimeout(() => { t.style.display = 'none'; }, 3000); }
-    function sync() { try { localStorage.setItem(ST_KEY, JSON.stringify(db)); } catch(e) { showNotify("الذاكرة ممتلئة!"); } }
-    function openPage(id) { 
-        if(!db.cur && id !== 'farmsPage') { showNotify("أضف مزرعة أولاً"); return openPage('farmsPage'); }
-        document.querySelectorAll('.page-full').forEach(p => p.classList.remove('active')); 
-        document.getElementById(id).classList.add('active'); 
-        if(id==='archivePage') renderArch(); if(id==='staffPage') renderStaff(); if(id==='zonesPage') renderZones(); if(id==='stockPage') renderStk(); if(id==='financePage') renderFin(); if(id==='toolsPage') renderTools(); if(id==='farmsPage') renderFrms(); 
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#123e35" />
+  <title>AGRO-AI V68 | إدارة المشروعات الزراعية</title>
+  <style>
+    * {
+      box-sizing: border-box;
     }
-    function goHome() { if(!db.cur) return openPage('farmsPage'); document.querySelectorAll('.page-full').forEach(p => p.classList.remove('active')); renderHome(); editingIdx = -1; currentImgData=""; }
-
-    function addFarm() { let n = document.getElementById('newFarmName').value; if(n) { let id = 'f' + Date.now(); db.farms[id] = { name: n, logs: [], kg: 0, stock: {}, staff: [], fin: [], zones: [], tools: {}, stockLogs: [] }; db.cur = id; sync(); renderFrms(); goHome(); document.getElementById('newFarmName').value = ""; } }
-    function delFarm(id) { if(confirm("حذف المزرعة نهائياً؟")) { delete db.farms[id]; if(db.cur === id) db.cur = Object.keys(db.farms)[0] || ''; sync(); renderFrms(); if(!db.cur) location.reload(); else goHome(); } }
-    function renderFrms() { document.getElementById('frmL').innerHTML = Object.keys(db.farms).map(id => `<div class="panel-glass mb-2 d-flex justify-content-between align-items-center ${id===db.cur?'border-success border-2 border':''}"> <b onclick="selFrm('${id}')" style="flex-grow:1;">${db.farms[id].name}</b> <button class="btn btn-sm text-danger" onclick="delFarm('${id}')"><i class="fas fa-trash"></i></button> </div>`).join('') || 'لا توجد مزارع'; }
-    function selFrm(id) { db.cur = id; sync(); goHome(); }
-
-    function addStk() {
-        let n = document.getElementById('skI').value, q = parseFloat(document.getElementById('skQ').value);
-        if(n && q) {
-            const f = db.farms[db.cur];
-            let oldQ = f.stock[n] || 0;
-            f.stock[n] = oldQ + q;
-            if(!f.stockLogs) f.stockLogs = [];
-            f.stockLogs.push({ name: n, old: oldQ, added: q, new: f.stock[n], date: new Date().toLocaleDateString('ar-EG') });
-            sync(); renderStk(); showNotify("تم تحديث " + n);
+    body {
+      margin: 0;
+      background: #f4f6ef;
+      color: #173d35;
+      font:
+        16px/1.65 Tahoma,
+        Arial,
+        sans-serif;
+      overflow-wrap: anywhere;
+    }
+    header {
+      background: #103d34;
+      color: white;
+    }
+    main,
+    .wrap {
+      max-width: 1080px;
+      margin: auto;
+      padding: 18px;
+    }
+    .wrap,
+    .row,
+    nav,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .wrap,
+    .row {
+      justify-content: space-between;
+    }
+    b,
+    strong {
+      font-weight: 700;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 26px;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    small,
+    .muted {
+      color: #587169;
+      font-size: 14px;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #cedcd3;
+      border-radius: 12px;
+      padding: 9px 13px;
+      max-width: 100%;
+      min-height: 44px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-weight: bold;
+    }
+    button:hover {
+      border-color: #74ad8e;
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    .primary,
+    nav .on {
+      background: #116049;
+      color: white;
+      border-color: transparent;
+    }
+    .accent {
+      background: #e0ee93;
+      color: #173d35;
+      border: 0;
+    }
+    .danger,
+    #error {
+      color: #ab3827;
+    }
+    header select {
+      background: #24544a;
+      border-color: #54766a;
+      max-width: 54%;
+    }
+    option {
+      color: #163f33;
+      background: white;
+    }
+    nav {
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    nav button {
+      background: transparent;
+      border: 0;
+      padding: 8px 12px;
+    }
+    .hero {
+      border-radius: 23px;
+      padding: 26px;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: #154f42;
+      color: white;
+    }
+    .hero svg {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 48%;
+      height: 100%;
+      z-index: -1;
+    }
+    .hero p {
+      color: #dfecd7;
+      margin: 6px 0 17px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: 12px;
+      margin: 15px 0;
+    }
+    .card,
+    article,
+    section {
+      background: white;
+      border: 1px solid #dee6dc;
+      border-radius: 18px;
+      padding: 17px;
+      min-width: 0;
+    }
+    .card strong {
+      text-align: right;
+      display: block;
+      font-size: 24px;
+      line-height: 1.5;
+    }
+    .card span,
+    .tag {
+      font-size: 13px;
+      color: #196049;
+      background: #e6f3e8;
+      border-radius: 9px;
+      padding: 4px 8px;
+    }
+    .warn {
+      background: #fff0ce;
+      color: #89551c;
+    }
+    section,
+    article {
+      margin-top: 12px;
+    }
+    article {
+      break-inside: avoid;
+    }
+    article p {
+      white-space: pre-wrap;
+      margin: 5px 0;
+    }
+    article img {
+      display: block;
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 12px;
+      margin-top: 10px;
+    }
+    .actions {
+      margin-top: 12px;
+    }
+    .actions button {
+      font-size: 14px;
+      padding: 6px 12px;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin: 9px 0;
+      min-width: 0;
+    }
+    input,
+    textarea,
+    label select {
+      display: block;
+      width: 100%;
+      font-weight: 400;
+      margin-top: 4px;
+    }
+    dialog {
+      width: min(94%, 530px);
+      border: 0;
+      border-radius: 21px;
+      color: inherit;
+      padding: 20px;
+      max-height: 90dvh;
+    }
+    dialog::backdrop {
+      background: #0d2c2699;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .mix {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr auto;
+      gap: 6px;
+      margin: 8px 0;
+      align-items: end;
+    }
+    footer {
+      text-align: center;
+      color: #61766b;
+      font-size: 13px;
+      margin: 28px 0;
+    }
+    .empty {
+      text-align: center;
+      padding: 25px 8px;
+      color: #61766b;
+    }
+    #notice {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: 92%;
+      background: #133e35;
+      color: white;
+      border-radius: 14px;
+      padding: 12px 20px;
+      z-index: 5;
+    }
+    #notice:empty {
+      display: none;
+    }
+    form > .row:last-child {
+      position: sticky;
+      bottom: 0;
+      background: white;
+      padding-top: 10px;
+    }
+    @media (max-width: 650px) {
+      main,
+      .wrap {
+        padding: 12px;
+      }
+      .grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .card {
+        padding: 12px;
+      }
+      .card strong {
+        font-size: 20px;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3px;
+        font-size: 14px;
+      }
+      nav button {
+        padding: 5px;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      .hero {
+        padding: 18px;
+      }
+      .hero + .grid + .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .hero svg {
+        height: 58%;
+        width: 44%;
+      }
+      .hero p {
+        max-width: 65%;
+      }
+      header small {
+        display: none;
+      }
+      input,
+      select {
+        padding: 8px;
+      }
+    }
+    @media print {
+      header,
+      nav,
+      button,
+      footer,
+      dialog,
+      .filters,
+      #notice {
+        display: none !important;
+      }
+      body {
+        background: white;
+        font-size: 12px;
+      }
+      main {
+        padding: 0;
+      }
+      article,
+      section {
+        padding: 7px;
+      }
+      .grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+  </style>
+  <header>
+    <div class="wrap">
+      <b dir="ltr" style="letter-spacing: 2px; font-size: 21px"
+        >AGRO<span style="color: #dfed95">·AI</span> <small style="color: #cfdfcc">V68</small></b
+      ><select id="farms" aria-label="اختيار المزرعة"></select>
+    </div>
+  </header>
+  <main>
+    <nav id="tabs"></nav>
+    <div id="body"></div>
+    <footer>
+      م. سامي سعد · إدارة المشروعات الزراعية<br />الحفظ محلي في هذا المتصفح فقط • احتفظ بنسخة احتياطية دورية
+    </footer>
+  </main>
+  <dialog id="modal">
+    <form id="form">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button type="button" onclick="closeForm()">إغلاق</button>
+      </div>
+      <div id="fields"></div>
+      <p role="alert" id="error"></p>
+      <div class="row"><button class="primary">حفظ البيانات</button></div>
+    </form>
+  </dialog>
+  <div role="status" id="notice"></div>
+  <script>
+    'use strict'
+    const $ = (id) => document.getElementById(id)
+    const key = 'AGRO_AI_PERMANENT_SAMI'
+    const resetArchiveKey = key + '_BEFORE_RESET'
+    const tabs = [
+      'الرئيسية',
+      'العمليات',
+      'الحوش',
+      'المخزن',
+      'العمالة',
+      'المالية',
+      'المعدات',
+      'التقارير',
+      'المزارع',
+    ]
+    const types = ['ري', 'تسميد', 'رش', 'مكافحة', 'تقليم', 'صيانة', 'حصاد', 'أخرى']
+    const esc = (x) =>
+      String(x ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+    const fmt = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 })
+    const round = (n) => Math.round(n * 1000) / 1000
+    const day = (d = new Date()) => new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+    const sum = (arr, fn) => round(arr.reduce((s, x) => s + fn(x), 0))
+    const options = (list, val) =>
+      list.map((x) => `<option ${x === val ? 'selected' : ''}>${esc(x)}</option>`).join('')
+    const btn = (label, action, c = '') =>
+      `<button type="button" class="${c}" onclick="${action}">${esc(label)}</button>`
+    const field = (name, label, v = '', type = 'text', attr = 'required') =>
+      `<label>${label}<input name="${name}" type="${type}" value="${esc(v)}" ${attr}></label>`
+    const num = (n, l, v = '', min = 0.001, step = 0.001) =>
+      field(n, l, v, 'number', `required min="${min}" step="${step}" max="999999999"`)
+    const select = (n, l, list, v) =>
+      `<label>${l}<select name="${n}" required>${options(list, v)}</select></label>`
+    const dateInput = (v) => field('date', 'التاريخ', v || day(), 'date')
+    const pair = (a, b) => `<div class="pair">${a + b}</div>`
+    const empty = (s = 'لا توجد سجلات بعد') => `<p class="empty">${s}</p>`
+    const card = (l, v, u) =>
+      `<div class="card"><small>${l}</small><strong dir="auto">${fmt(v)}</strong><span>${u}</span></div>`
+    function check(ok, msg) {
+      if (!ok) throw Error(msg)
+    }
+    function safeName(n) {
+      check(n && !(n in Object.prototype), 'اختر اسماً صالحاً')
+    }
+    function validate(data) {
+      const obj = (x) => x && typeof x === 'object' && !Array.isArray(x)
+      const msg = 'ملف البيانات غير متوافق'
+      check(obj(data) && obj(data.farms) && typeof data.cur === 'string', msg)
+      for (const [id, x] of Object.entries(data.farms)) {
+        safeName(id)
+        check(obj(x) && typeof x.name === 'string' && Number.isFinite(x.kg), msg)
+        for (const k of ['logs', 'staff', 'fin', 'zones', 'stockLogs']) {
+          x[k] ??= []
+          check(Array.isArray(x[k]) && x[k].every(obj), msg)
         }
+        for (const k of ['stock', 'tools', 'limits']) {
+          x[k] ??= {}
+          check(obj(x[k]) && Object.values(x[k]).every(Number.isFinite), msg)
+          Object.keys(x[k]).forEach(safeName)
+        }
+        check(
+          x.logs.every(
+            (l) =>
+              (!l.plan || typeof l.date === 'string') &&
+              (!l.date || typeof l.date === 'string') &&
+              (!l.items || Array.isArray(l.items)) &&
+              (!l.hours || Number.isFinite(l.hours)) &&
+              (!l.flow || Number.isFinite(l.flow)),
+          ),
+          msg,
+        )
+        check(
+          x.staff.every((a) => !a.d || typeof a.d === 'string'),
+          msg,
+        )
+        check(
+          x.logs.every(
+            (l) =>
+              typeof l.m === 'string' &&
+              typeof l.t === 'string' &&
+              (!l.items ||
+                (Array.isArray(l.items) &&
+                  l.items.every(
+                    (a) => obj(a) && Object.hasOwn(x.stock, a.n) && Number.isFinite(a.q) && a.q > 0,
+                  ))) &&
+              (!l.qty || Number.isFinite(l.qty)),
+          ),
+          msg,
+        )
+        check(
+          x.fin.every((a) => Number.isFinite(a.a)) &&
+            x.staff.every((a) => Number.isFinite(a.r) && typeof a.n === 'string') &&
+            x.zones.every((z) => typeof z.n === 'string'),
+          msg,
+        )
+      }
+      if (!Object.hasOwn(data.farms, data.cur)) data.cur = Object.keys(data.farms)[0] || ''
+      return data
     }
-    function renderStk() {
-        const f = db.farms[db.cur];
-        let list = document.getElementById('stockItemsList'); if(list) list.innerHTML='';
-        Object.keys(f.stock).forEach(k => { if(list) list.innerHTML+=`<option value="${k}">`; });
-        document.getElementById('skL').innerHTML = Object.keys(f.stock).map(k=>`<div class="panel-glass d-flex justify-content-between mb-2"><b>${k}</b><span>${f.stock[k]} كجم</span></div>`).join('');
-        document.getElementById('skHistory').innerHTML = (f.stockLogs || []).map(l => `<tr><td>${l.name}</td><td>${l.old}</td><td class="text-success">+${l.added}</td><td>${l.new}</td><td>${l.date}</td></tr>`).reverse().join('');
+    let raw,
+      db,
+      f,
+      page = 0,
+      timer,
+      filters = {},
+      busy = false
+    function notify(s) {
+      $('notice').textContent = s
+      clearTimeout(timer)
+      timer = setTimeout(() => ($('notice').textContent = ''), 3600)
     }
-
-    // نفس الدوال المستقرة السابقة (ضغط الصور، العمالة، الأحواض...)
-    function previewImg(input) { if (input.files && input.files[0]) { const reader = new FileReader(); reader.onload = (e) => { const img = new Image(); img.src = e.target.result; img.onload = () => { const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d'); const maxW = 500; const scale = maxW / img.width; canvas.width = maxW; canvas.height = img.height * scale; ctx.drawImage(img, 0, 0, canvas.width, canvas.height); currentImgData = canvas.toDataURL('image/jpeg', 0.5); document.getElementById('imgPrev').src = currentImgData; document.getElementById('imgPrev').style.display = 'block'; }; }; reader.readAsDataURL(input.files[0]); } }
-    function startOp(op, idx = -1) {
-        if(!db.cur) return openPage('farmsPage'); activeOpT = op; editingIdx = idx;
-        document.getElementById('opTitleHeader').innerText = (idx===-1?'':'تعديل ') + op;
-        const area = document.getElementById('opFields'); area.innerHTML = ''; document.getElementById('fertilizerSection').style.display = (op === 'تسميد' ? 'block' : 'none');
-        let msg = idx !== -1 ? db.farms[db.cur].logs[idx].m : "";
-        currentImgData = idx !== -1 ? (db.farms[db.cur].logs[idx].img || "") : "";
-        if(currentImgData) { document.getElementById('imgPrev').src = currentImgData; document.getElementById('imgPrev').style.display = 'block'; } else { document.getElementById('imgPrev').style.display = 'none'; }
-        let zones = (db.farms[db.cur].zones || []).map(z => `<option value="${z.n}">${z.n}</option>`).join('');
-        if(op === 'ري' || op === 'تسميد') { area.innerHTML = `<select id="vZone" class="form-select mb-3">${zones || '<option>لا توجد أحواض</option>'}</select>`; if(op === 'تسميد') { document.getElementById('fRows').innerHTML = ''; addFertilizerRow(); } else { area.innerHTML += `<textarea id="vText" class="form-control" rows="4">${msg}</textarea>`; } }
-        else if(op === 'حصاد') { area.innerHTML = `<input type="number" id="v1" class="form-control" value="${msg.match(/\d+/)||''}" placeholder="كجم">`; }
-        else { area.innerHTML = `<textarea id="vText" class="form-control" rows="8">${msg}</textarea>`; }
-        openPage('opPage');
+    function transact(fn) {
+      const draft = structuredClone(db)
+      fn(draft.farms[draft.cur], draft)
+      const next = JSON.stringify(validate(draft))
+      check(localStorage.getItem(key) === raw, 'تغيّرت البيانات في نافذة أخرى. أعد تحميل الصفحة.')
+      try {
+        localStorage.setItem(key, next)
+      } catch {
+        throw Error('تعذر الحفظ. تحقق من مساحة التخزين وصلاحيات المتصفح.')
+      }
+      raw = next
+      db = draft
+      f = db.farms[db.cur]
     }
-    function addFertilizerRow() { const opts = Object.keys(db.farms[db.cur].stock).map(k => `<option value="${k}">${k}</option>`).join(''); const div = document.createElement('div'); div.className = 'f-row'; div.innerHTML = `<select class="form-select mb-2 f-name">${opts}</select><input type="number" class="form-control f-qty" placeholder="الكمية">`; document.getElementById('fRows').appendChild(div); }
-    function finalSave() {
-        const f = db.farms[db.cur]; let msg = ""; const vZ = document.getElementById('vZone')?.value || "عام";
-        if(activeOpT === 'تسميد') { let items = []; document.querySelectorAll('.f-row').forEach(row => { let n = row.querySelector('.f-name').value, q = parseFloat(row.querySelector('.f-qty').value); if(n && q) { if(editingIdx===-1) f.stock[n]-=q; items.push(`${n}(${q})`); } }); if(items.length===0) return showNotify("أكمل بيانات التسميد"); msg = `تسميد خلطة [${vZ}]: ` + items.join(' + '); }
-        else if(activeOpT === 'حصاد') { let q = parseFloat(document.getElementById('v1')?.value || 0); if(editingIdx===-1) f.kg += q; msg = `حصاد ${q} كجم`; }
-        else { msg = document.getElementById('vText')?.value || ""; if(activeOpT === 'ري') msg = `ري [${vZ}]: ` + msg; }
-        if(editingIdx === -1) f.logs.push({ d: new Date().toLocaleString('ar-EG'), t: activeOpT, m: msg, img: currentImgData });
-        else { f.logs[editingIdx].m = msg; f.logs[editingIdx].img = currentImgData; }
-        sync(); goHome(); showNotify("تم الحفظ");
+    function closeForm() {
+      if (!busy) $('modal').close()
     }
-    let archiveView = null;
-    function archiveEscape(value) {
-        return String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+    $('modal').oncancel = (e) => {
+      if (busy) e.preventDefault()
     }
-    function archiveSelection() {
-        return Array.from(document.querySelectorAll('#archL .archive-pick:checked'), x => Number(x.value));
-    }
-    function archiveUpdateSelection() {
-        const count = archiveSelection().length;
-        const button = document.getElementById('archiveRemoveBtn');
-        button.disabled = count === 0;
-        button.textContent = count ? 'حذف المحدد (' + count + ')' : 'حذف المحدد';
-    }
-    function renderArch() {
-        const farm = db.farms[db.cur];
-        const records = farm.logs || [];
-        archiveView = { farm: db.cur, entries: JSON.stringify(records) };
-        document.getElementById('archL').innerHTML = records.map((l,i) => {
-            const src = typeof l.img === 'string' && /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(l.img) ? l.img : '';
-            return `<article class="panel-glass shadow-sm"><div class="d-flex justify-content-between gap-2 align-items-start"><div><span class="badge bg-success mb-2">${archiveEscape(l.t)}</span><br><b>${archiveEscape(l.m)}</b><br><small class="text-muted">${archiveEscape(l.d)}</small></div><button type="button" class="btn btn-sm btn-warning rounded-pill px-3" onclick="editArchivedLog(${i})">تعديل</button></div>${src ? `<img src="${src}" class="img-preview" style="display:block;" alt="صورة توثيق العملية">` : ''}<label class="d-flex gap-2 align-items-center mt-2"><input class="archive-pick form-check-input" type="checkbox" value="${i}" onchange="archiveUpdateSelection()">تحديد للحذف</label></article>`;
-        }).reverse().join('') || '<p class="panel-glass">لا توجد عمليات في الأرشيف.</p>';
-        document.getElementById('archiveRestoreBtn').hidden = !(farm.removedLogBatches || []).length;
-        archiveUpdateSelection();
-    }
-    function editArchivedLog(index) {
-        const record = db.farms[db.cur].logs[index];
-        if (record) startOp(record.t, index);
-    }
-    function commitArchiveChange(change) {
+    function edit(title, html, save) {
+      $('title').textContent = title
+      $('fields').innerHTML = html
+      $('error').textContent = ''
+      $('form').onsubmit = async (e) => {
+        e.preventDefault()
+        if (busy) return
+        busy = true
         try {
-            const before = JSON.stringify(db);
-            const stored = localStorage.getItem(ST_KEY);
-            if (stored === null || JSON.stringify(JSON.parse(stored)) !== before)
-                throw Error('البيانات اتغيرت أو فيها تغييرات غير محفوظة. راجعها قبل الإجراء.');
-            const updated = JSON.parse(before);
-            const farm = updated.farms[updated.cur];
-            const outcome = change(farm);
-            localStorage.setItem(ST_KEY, JSON.stringify(updated));
-            db = updated;
-            renderArch();
-            showNotify(outcome);
+          const v = Object.fromEntries(new FormData(e.target))
+          for (const k in v) if (typeof v[k] === 'string') v[k] = v[k].trim()
+          await save(v)
+          $('modal').close()
+          filters = {}
+          render()
+          notify('تم الحفظ')
         } catch (err) {
-            showNotify(err.name === 'QuotaExceededError' ? 'مساحة التخزين غير كافية؛ لم يتم تغيير السجلات.' : err.message);
+          $('error').textContent = err.message
+        } finally {
+          busy = false
         }
+      }
+      $('modal').showModal()
+      $('modal').scrollTop = 0
     }
-    function removeSelectedLogs() {
-        const indices = new Set(archiveSelection());
-        if (!indices.size) return;
-        const farm = db.farms[db.cur];
-        if (!archiveView || archiveView.farm !== db.cur || archiveView.entries !== JSON.stringify(farm.logs || []) ||
-            [...indices].some(i => !Number.isInteger(i) || i < 0 || i >= farm.logs.length))
-            return showNotify('الأرشيف اتغير. افتحه من جديد وحدد العمليات مرة تانية.');
-        if (!confirm('حذف ' + indices.size + ' عملية من الأرشيف؟ هيفضل ممكن تسترجعها. الأرصدة مش هتتغير.')) return;
-        commitArchiveChange(f => {
-            f.removedLogBatches ??= [];
-            f.removedLogBatches.push(f.logs.flatMap((entry,i) => indices.has(i) ? [{ index:i, entry }] : []));
-            f.logs = f.logs.filter((_,i) => !indices.has(i));
-            return 'اتشال ' + indices.size + ' من العمليات المحددة. الأرصدة كما هي.';
-        });
+    function go(i) {
+      page = i
+      filters = {}
+      render()
+      scrollTo(0, 0)
     }
-    function restoreRemovedLogs() {
-        if (!confirm('استرجاع عمليات آخر دفعة للأرشيف بدون تغيير الأرصدة؟')) return;
-        commitArchiveChange(f => {
-            if (!f.removedLogBatches?.length) throw Error('لا توجد عمليات محذوفة للاسترجاع.');
-            for (const {index,entry} of f.removedLogBatches.pop()) f.logs.splice(index,0,entry);
-            return 'تم استرجاع آخر دفعة للأرشيف.';
-        });
+    function switchFarm(i) {
+      try {
+        transact((_, d) => (d.cur = Object.keys(d.farms)[i]))
+        go(0)
+      } catch (e) {
+        render()
+        notify(e.message)
+      }
     }
-    function logWorker(s) { let n=document.getElementById('wNameIn').value, r=document.getElementById('wRate').value, sd=document.getElementById('wStartDate').value; if(!n||!r) return; db.farms[db.cur].staff.push({n,s,r:parseFloat(r),start:sd||'2026-01-01',d:new Date().toISOString()}); sync(); renderStaff(); }
-    function renderStaff() { let res = {}; let list = document.getElementById('workersList'); if(list) list.innerHTML=''; db.farms[db.cur].staff.forEach(e => { if(!res[e.n]) { let d1=new Date(e.start); let diff=isNaN(d1.getTime())?1:Math.floor((new Date()-d1)/86400000)+1; res[e.n]={ح:0,غ:0,r:e.r,total:diff}; if(list) list.innerHTML+=`<option value="${e.n}">`; } if(e.s==='حضور') res[e.n].ح++; else res[e.n].غ++; }); document.getElementById('wTable').innerHTML = Object.keys(res).map(n => `<tr><td>${n}</td><td>${res[n].total} يوم</td><td>${res[n].ح}</td><td>${res[n].غ}</td><td>${res[n].ح*res[n].r} ج</td><td><button class="btn btn-sm btn-warning" onclick="editW('${n}')">تعديل</button></td></tr>`).join(''); }
-    function editW(n) { let p=prompt("حضور:"), a=prompt("غياب:"); if(p==null||a==null)return; let workers=db.farms[db.cur].staff.filter(w=>w.n===n); if(workers.length>0){ let b=workers[0]; db.farms[db.cur].staff=db.farms[db.cur].staff.filter(w=>w.n !== n); for(let i=0;i<parseInt(p);i++) db.farms[db.cur].staff.push({...b,s:'حضور'}); for(let i=0;i<parseInt(a);i++) db.farms[db.cur].staff.push({...b,s:'غياب'}); sync(); renderStaff(); } }
-    function addZone() { let n=document.getElementById('zName').value, t=document.getElementById('zTrees').value, ty=document.getElementById('zType').value; if(n&&t){ if(!db.farms[db.cur].zones)db.farms[db.cur].zones=[]; db.farms[db.cur].zones.push({n,t,ty}); sync(); renderZones(); } }
-    function renderZones() { document.getElementById('zonesList').innerHTML = (db.farms[db.cur].zones||[]).map((z,i) => `<div class="panel-glass d-flex justify-content-between align-items-center"><div><b>${z.n} (${z.ty||'صنف'})</b><br><small>${z.t} شجرة</small></div><button class="btn btn-sm btn-warning" onclick="editZ(${i})">تعديل</button></div>`).join(''); }
-    function editZ(i) { let z=db.farms[db.cur].zones[i]; document.getElementById('zName').value=z.n; document.getElementById('zTrees').value=z.t; document.getElementById('zType').value=z.ty; db.farms[db.cur].zones.splice(i,1); renderZones(); }
-    function addTool() { let n=document.getElementById('tName').value, q=document.getElementById('tQty').value; if(n&&q){ if(!db.farms[db.cur].tools)db.farms[db.cur].tools={}; db.farms[db.cur].tools[n]=(db.farms[db.cur].tools[n]||0)+parseInt(q); sync(); renderTools(); } }
-    function renderTools() { document.getElementById('toolsList').innerHTML=Object.keys(db.farms[db.cur].tools||{}).map(k=>`<div class="panel-glass d-flex justify-content-between"><b>${k}</b><span>${db.farms[db.cur].tools[k]}</span></div>`).join(''); }
-    function addFin() { let a=document.getElementById('fA').value, t=document.getElementById('fT').value, d=document.getElementById('fD').value; if(a&&d){ db.farms[db.cur].fin.push({a:(t==='إيراد'?1:-1)*parseFloat(a),d,dt:new Date().toLocaleDateString('ar-EG')}); sync(); showNotify("تم الحفظ"); } }
-    function renderFin() { document.getElementById('fL').innerHTML=(db.farms[db.cur].fin||[]).map(m=>`<div class="panel-glass d-flex justify-content-between small"><b>${m.d}</b><span class="${m.a>0?'text-success':'text-danger'}">${m.a}</span></div>`).reverse().join(''); }
-    function renderHome() { if(!db.cur) return; const f=db.farms[db.cur]; document.getElementById('hFarmName').innerText=f.name; document.getElementById('vKg').innerText=f.kg; document.getElementById('vStk').innerText=Object.keys(f.stock).length; let c=0; (f.fin||[]).forEach(i=>c+=i.a); document.getElementById('vCash').innerText=c; }
-    function genReport() { let h=`<div dir="rtl" style="padding:20px;"><h2>تقرير المزرعة: ${db.farms[db.cur].name}</h2><table border="1" style="width:100%; border-collapse:collapse;"><tr><th>التاريخ</th><th>العملية</th><th>التفاصيل</th></tr>`; (db.farms[db.cur].logs||[]).forEach(l=>{ h+=`<tr><td>${l.d}</td><td>${l.t}</td><td>${l.m} ${l.img?`<br><img src="${l.img}" style="width:100px;">`:''}</td></tr>`; }); html2pdf().from(h+"</table></div>").save(`Report_${db.farms[db.cur].name}.pdf`); }
-    function exportDB() { const b = new Blob([JSON.stringify(db)], {type:"application/json"}); const a = document.createElement('a'); a.href=URL.createObjectURL(b); a.download=`AgroBackup.json`; a.click(); }
-    navigator.geolocation.getCurrentPosition(p => { fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.coords.latitude}&longitude=${p.coords.longitude}&current_weather=true`).then(r=>r.json()).then(d=>{ document.getElementById('hWeather').innerText=`حرارة الموقع: ${d.current_weather.temperature}°C`; }); });
-    renderHome();
-</script>
-</body>
+    $('farms').onchange = (e) => switchFarm(e.target.selectedIndex)
+    function farmForm(i = -1) {
+      const id = Object.keys(db.farms)[i],
+        x = db.farms[id]
+      edit(
+        x ? 'تعديل المزرعة' : 'إضافة مزرعة',
+        field('name', 'اسم المزرعة', x?.name) + field('place', 'الموقع (اختياري)', x?.place, 'text', ''),
+        (v) => {
+          safeName(v.name)
+          check(!Object.values(db.farms).some((a) => a !== x && a.name === v.name), 'المزرعة موجودة بالفعل')
+          transact((_, d) => {
+            const k = id || 'f' + Date.now()
+            d.farms[k] = { ...(d.farms[k] || { kg: 0 }), ...v }
+            d.cur = k
+          })
+          page = 0
+        },
+      )
+    }
+    function removeFarm(i) {
+      const id = Object.keys(db.farms)[i]
+      if (prompt('لحذف المزرعة وسجلاتها اكتب اسمها بالضبط') !== db.farms[id].name) return
+      backup()
+      transact((_, d) => delete d.farms[id])
+      go(8)
+    }
+    const scene = `<svg viewBox="0 0 400 200" preserveAspectRatio="xMinYMax slice" aria-hidden="true">
+<circle cx="108" cy="75" r="39" fill="#f4cd79"/>
+<path fill="#528876" d="M0 75 Q80 142 190 93 T400 130V200H0Z"/>
+<path fill="#8cae78" d="M0 126 Q170 80 400 199H0Z"/>
+<path fill="#477957" d="M0 170 Q80 105 300 141L400 200H0Z"/>
+<path stroke="#bad182" fill="none" stroke-width="6" d="M15 205Q88 132 244 139M95 210Q130 149 255 139M180 210Q180 164 270 140M263 210Q235 165 278 142"/>
+<g fill="#103f34"><path d="M65 168l4-51-22-18 25 12 18-18-14 26 3 49Z"/><ellipse cx="68" cy="95" rx="43" ry="24"/><circle cx="49" cy="106" r="23"/><circle cx="82" cy="85" r="23"/></g>
+<defs><linearGradient id="fade"><stop offset="40%" stop-color="#154f42" stop-opacity="0"/><stop offset="100%" stop-color="#154f42"/></linearGradient></defs><path fill="url(#fade)" d="M0 0H401V201H0Z"/></svg>`
+    function metrics() {
+      return (
+        '<div class="grid">' +
+        card(
+          'مساحة الحوش',
+          sum(f.zones, (z) => +z.area || 0),
+          'فدان',
+        ) +
+        card(
+          'إجمالي الأشجار',
+          sum(f.zones, (z) => +z.t || 0),
+          'شجرة',
+        ) +
+        card('المحصول التراكمي', f.kg, 'كجم') +
+        card(
+          'رصيد الخزينة',
+          sum(f.fin, (a) => a.a),
+          'جنيه',
+        ) +
+        '</div>'
+      )
+    }
+    function home() {
+      const low = Object.keys(f.stock).filter((n) => f.stock[n] <= (f.limits[n] || 0))
+      const todo = f.logs.filter((l) => l.plan)
+      return (
+        `<div class="hero">${scene}<h1>${esc(f.name)}</h1><p>${esc(f.place)} ${new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' })}</p>${btn('＋ تسجيل عملية', 'operation()', 'accent')}</div>` +
+        metrics() +
+        '<div class="actions">' +
+        btn('＋ حوشة', 'zone()') +
+        btn('حضور عامل', 'worker()') +
+        btn('حركة مالية', 'finance()') +
+        btn('طقس موقعي', 'weather()') +
+        '</div><p id="weather"></p>' +
+        (low.length
+          ? '<article class="warn">وصل المخزون لحد التنبيه • ' + esc(low.join('، ')) + '</article>'
+          : '') +
+        '<section><div class="row"><h2>خطة العمل · ' +
+        todo.length +
+        '</h2>' +
+        btn('عرض السجل', 'go(1)') +
+        '</div>' +
+        (records()
+          .filter((r) => r.l.plan)
+          .sort((a, b) => a.l.date.localeCompare(b.l.date))
+          .slice(0, 4)
+          .map(logView)
+          .join('') || empty('لا توجد عمليات معلّقة')) +
+        '</section><section><h2>آخر العمليات المنفذة</h2>' +
+        (records()
+          .filter((r) => !r.l.plan)
+          .slice(0, 3)
+          .map(logView)
+          .join('') || empty()) +
+        '</section>'
+      )
+    }
+    async function weather() {
+      const target = $('weather')
+      target.textContent = 'جارٍ تحديد الموقع…'
+      try {
+        const p = await new Promise((ok, no) =>
+          navigator.geolocation.getCurrentPosition(ok, no, { timeout: 10000 }),
+        )
+        const r = await fetch(
+          'https://api.open-meteo.com/v1/forecast?latitude=' +
+            p.coords.latitude.toFixed(3) +
+            '&longitude=' +
+            p.coords.longitude.toFixed(3) +
+            '&current_weather=true',
+        )
+        const w = (await r.json()).current_weather
+        target.textContent = 'Open-Meteo • ' + w.temperature + ' °م • رياح ' + w.windspeed + ' كم/س'
+      } catch {
+        target.textContent = 'تعذر جلب الطقس. تحقق من الاتصال وإذن الموقع.'
+      }
+    }
+    function zone(i = -1) {
+      const z = f.zones[i] || {}
+      edit(
+        'بيانات الحوشة',
+        field('n', 'الحوشة', z.n) +
+          field('ty', 'الصنف أو المحصول', z.ty) +
+          pair(num('area', 'المساحة بالفدان', z.area), num('t', 'عدد الأشجار', z.t, 0, 1)),
+        (v) => {
+          safeName(v.n)
+          check(!['المزرعة بالكامل', 'الكل'].includes(v.n), 'اختر اسماً مختلفاً للحوشة')
+          check(v.ty, 'اكتب الصنف')
+          check(!f.zones.some((a, j) => a.n === v.n && j !== i), 'اسم الحوشة مستخدم')
+          transact((x) => {
+            x.zones[i < 0 ? x.zones.length : i] = v
+            if (i >= 0) for (const l of x.logs) if (l.zone === z.n) l.zone = v.n
+          })
+        },
+      )
+    }
+    function movement(x, n, delta, reason, date) {
+      const old = x.stock[n] || 0,
+        next = round(old + delta)
+      check(next >= 0 || delta >= 0, 'الرصيد غير كافٍ لصنف ' + n + ' • المتاح ' + old + ' كجم')
+      x.stock[n] = next
+      x.stockLogs.push({ name: n, old, added: delta, new: next, date, reason })
+    }
+    function stock() {
+      edit(
+        'حركة مخزن بالكيلو',
+        field('n', 'الصنف', '', 'text', 'required list="names"') +
+          '<datalist id="names">' +
+          options(Object.keys(f.stock)) +
+          '</datalist>' +
+          pair(select('sign', 'الحركة', ['توريد', 'صرف']), num('q', 'الكمية بالكيلو')) +
+          field('limit', 'حد التنبيه (اختياري)', '', 'number', 'step=".001" min="0"') +
+          dateInput(),
+        (v) => {
+          safeName(v.n)
+          transact((x) => {
+            movement(x, v.n, (v.sign === 'صرف' ? -1 : 1) * v.q, v.sign, v.date)
+            if (v.limit !== '') x.limits[v.n] = +v.limit
+          })
+        },
+      )
+    }
+    function mix(a = {}) {
+      if (!Object.keys(f.stock).length) return
+      check(Object.keys(f.stock).length, 'سجّل صنفاً في المخزن أولاً')
+      $('mixes').insertAdjacentHTML(
+        'beforeend',
+        '<div class="mix"><select aria-label="الصنف">' +
+          options(Object.keys(f.stock), a.n) +
+          '</select><input aria-label="الكمية" type="number" required min=".001" max="999999999" step=".001" placeholder="كجم" value="' +
+          esc(a.q) +
+          '">' +
+          btn('×', 'this.parentElement.remove();updateTotal()') +
+          '</div>',
+      )
+    }
+    function special(l = {}, finishing = false) {
+      const t = $('form').elements.t.value
+      $('special').innerHTML =
+        t === 'حصاد'
+          ? num('qty', 'وزن الحصاد بالكيلو', l.qty)
+          : t === 'ري'
+            ? pair(num('hours', 'المدة بالساعات', l.hours), num('flow', 'التصرف م³/ساعة', l.flow))
+            : ['تسميد', 'رش', 'مكافحة'].includes(t)
+              ? select('basis', 'أساس الكمية', ['إجمالي', 'لكل فدان'], l.basis) +
+                '<div id="mixes"></div>' +
+                (Object.keys(f.stock).length
+                  ? btn('＋ صنف من المخزن', 'mix()')
+                  : '<small>لصرف خامات أضفها في المخزن أولاً</small>') +
+                '<p id="total"></p>' +
+                (t === 'تسميد' ? '' : pair(
+                  field('tankLitres', 'سعة التنك (لتر، اختياري)', l.tankLitres || '', 'number', 'min=".001" step=".001" max="999999"'),
+                  field('tankCount', 'عدد التنكات (يقبل الكسور)', l.tankCount || '', 'number', 'min=".001" step=".001" max="999999"')
+                )) +
+                (finishing && l.basis !== 'لكل فدان' && l.items?.length
+                  ? '<small>أدخل كمية كل صنف المنفذة فعلاً؛ لم ننسخ إجمالي الخطة.</small>' : '')
+              : ''
+      if ($('mixes')) for (const a of l.items || []) mix({ n: a.n, q: finishing && l.basis !== 'لكل فدان' ? '' : a.rate ?? a.q })
+    }
+    function plannedRemainder(plan, actual, finishing) {
+      if (!finishing) return null
+      check(plan?.plan && !actual.plan, 'اختر عملية مخططة للتنفيذ')
+      check(plan.t === actual.t && plan.zone === actual.zone, 'نفّذ نفس الخدمة والحوشة؛ عدّل الخطة أولاً إذا تغيرت.')
+      const planned = Number(plan.area), executed = Number(actual.area)
+      if (!planned) return null
+      check(executed > 0 && executed <= planned, 'المساحة المنفذة لازم تكون أكبر من صفر ولا تتعدى الخطة.')
+      const area = round(planned - executed)
+      if (!area) return null
+      const ratio = area / planned
+      return {
+        ...plan,
+        area: String(area),
+        remainingPlan: true,
+        items: (plan.items || []).map(a => {
+          const q = round(plan.basis === 'لكل فدان' ? (a.rate ?? a.q / planned) * area : a.q * ratio)
+          return { ...a, q, rate: plan.basis === 'لكل فدان' ? (a.rate ?? a.q / planned) : q }
+        }).filter(a => a.q > 0),
+        qty: round((plan.qty || 0) * ratio),
+        hours: round((plan.hours || 0) * ratio),
+        tankCount: round((plan.tankCount || 0) * ratio),
+      }
+    }
+    function applyOperation(x, index, record, finishing) {
+      const previous = x.logs[index]
+      const remaining = plannedRemainder(previous, record, finishing)
+      effect(x, previous, -1)
+      effect(x, record, 1)
+      x.logs[index < 0 ? x.logs.length : index] = record
+      if (remaining) x.logs.push(remaining)
+      return remaining
+    }
+    function effect(x, l, sign) {
+      if (!l || l.plan) return
+      if (l.qty) {
+        x.kg = round(x.kg + sign * l.qty)
+        check(x.kg >= 0, 'راجع رصيد الحصاد السابق')
+      }
+      for (const a of l.items || [])
+        movement(x, a.n, -sign * a.q, (sign === 1 ? 'تنفيذ ' : 'عكس ') + l.t, sign === 1 ? l.date : day())
+    }
+    async function picture(file) {
+      if (!file.size) return ''
+      check(file.size < 15000000, 'اختر صورة أصغر من 15 ميجا')
+      const im = await createImageBitmap(file),
+        c = document.createElement('canvas'),
+        s = Math.min(1, 800 / Math.max(im.width, im.height))
+      c.width = im.width * s
+      c.height = im.height * s
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
+      im.close()
+      return c.toDataURL('image/jpeg', 0.65)
+    }
+    function operation(i = -1, finish = false) {
+      const l = f.logs[i] || {}
+      if (i >= 0 && !l.date) {
+        edit(
+          'سجل سابق • تعديل الملاحظات فقط',
+          '<p>' + esc(l.m) + '</p>' + field('note', 'ملاحظة', l.note, 'text', ''),
+          (v) => transact((x) => (x.logs[i].note = v.note)),
+        )
+        return
+      }
+      const zones = ['المزرعة بالكامل', ...f.zones.map((z) => z.n)]
+      edit(
+        finish ? 'تأكيد التنفيذ' : i < 0 ? 'تسجيل عملية' : 'تعديل العملية',
+        pair(
+          select('t', 'الخدمة', types, l.t),
+          finish ? '<input type="hidden" name="state" value="منفذ"><p>تسجيل الكميات والمساحة الفعلية</p>' :
+            select('state', 'الحالة', ['منفذ', 'مخطط'], l.plan ? 'مخطط' : 'منفذ'),
+        ) +
+          dateInput(finish ? day() : l.date) +
+          select('zone', 'الموقع', zones, l.zone) +
+          field(
+            'area',
+            'المساحة المنفذة أو المخططة بالفدان',
+            l.area,
+            'number',
+            'min=".001" step=".001" max="999999999"',
+          ) +
+          (finish && l.area ? '<small>المساحة المخططة: ' + esc(l.area) + ' فدان. الباقي يفضل في الخطة عند التنفيذ الجزئي.</small>' : '') +
+          '<div id="special"></div>' +
+          pair(field('contractor', 'المقاول الخارجي (اختياري)', l.contractor, 'text', 'maxlength="120"'),
+               field('crew', 'عدد العمال (اختياري)', l.crew || '', 'number', 'min="1" step="1" max="99999"')) +
+          '<label>الملاحظات<textarea name="m">' +
+          esc(l.m) +
+          '</textarea></label>' +
+          field('photo', 'صورة ميدانية (اختياري)', '', 'file', 'accept="image/*"') +
+          (l.img
+            ? '<label><input style="display:inline;width:auto;vertical-align:middle" type="checkbox" name="clear"> إزالة الصورة</label>'
+            : ''),
+        async (v) => {
+          const plan = v.state === 'مخطط'
+          check(plan || v.date <= day(), 'اختر مخطط للعمليات المستقبلية')
+          const items = [...$('fields').querySelectorAll('.mix')].map((row) => {
+            const rate = +row.querySelector('input').value,
+              q = round(rate * (v.basis === 'لكل فدان' ? +v.area : 1))
+            check(q > 0, 'أدخل المساحة والكمية بدقة لا تقل عن 0.001 كجم')
+            return { n: row.querySelector('select').value, rate, q }
+          })
+          const tankLitres = +v.tankLitres || 0, tankCount = +v.tankCount || 0
+          check((tankLitres === 0 && tankCount === 0) || (tankLitres > 0 && tankCount > 0), 'أدخل سعة التنك وعدد التنكات معًا.')
+          check(v.m || v.qty || v.hours || items.length || tankLitres || v.contractor, 'اكتب التفاصيل أو أضف صنفاً')
+          const img = (await picture(v.photo)) || (v.clear ? '' : l.img || '')
+          const record = {
+            t: v.t,
+            m: v.m,
+            date: v.date,
+            zone: v.zone,
+            area: v.area,
+            plan,
+            img,
+            items,
+            basis: v.basis,
+            qty: +v.qty || 0,
+            hours: +v.hours || 0,
+            flow: +v.flow || 0,
+            tankLitres,
+            tankCount,
+            contractor: v.contractor || '',
+            crew: +v.crew || 0,
+            remainingPlan: plan && !!l.remainingPlan,
+          }
+          transact((x) => applyOperation(x, i, record, finish))
+        },
+      )
+      const el = $('form').elements
+      el.t.onchange = () => {
+        special()
+        updateTotal()
+      }
+      el.zone.onchange = () => {
+        el.area.value = f.zones.find((z) => z.n === el.zone.value)?.area || ''
+        updateTotal()
+      }
+      special(finish ? { ...l, qty: '', hours: '', tankCount: '' } : l, finish)
+      $('fields').oninput = updateTotal
+      updateTotal()
+    }
+    function updateTotal() {
+      const el = $('form').elements
+      if (!$('total')) return
+      const factor = el.basis.value === 'لكل فدان' ? +el.area.value : 1
+      $('total').textContent =
+        'إجمالي الخامات بالكيلو • ' +
+        fmt(sum([...$('mixes').querySelectorAll('input')], (a) => round(+a.value * factor)))
+    }
+    function saveLegacyRemoval(x, indices) {
+      const selected = new Set(indices)
+      check(selected.size && [...selected].every(i => Number.isInteger(i) && x.logs[i] && !x.logs[i].date),
+        'اختر عمليات قديمة فقط.')
+      x.removedLogBatches ??= []
+      x.removedLogBatches.push(x.logs.flatMap((entry,i) => selected.has(i) ? [{index:i,entry}] : []))
+      x.logs = x.logs.filter((_,i) => !selected.has(i))
+    }
+    function moveSelectedLegacy() {
+      const selected = [...document.querySelectorAll('#body .legacy-pick:checked')].map(el => Number(el.value))
+      if (!selected.length) return notify('علّم على السجلات القديمة أولاً.')
+      if (!confirm('حذف ' + selected.length + ' من السجلات القديمة من العرض مع حفظها للاسترجاع؟ الأرصدة لن تتغير.')) return
+      try {
+        transact(x => saveLegacyRemoval(x,selected))
+        render()
+        notify('تم حذف السجلات المحددة من العرض. الأرصدة كما هي.')
+      } catch (e) { notify(e.message) }
+    }
+    function restoreArchivedBatch(x) {
+      const batch = x.removedLogBatches?.pop()
+      check(Array.isArray(batch) && batch.length && batch.every(({index,entry}) =>
+        Number.isInteger(index) && index >= 0 && entry && typeof entry.t === 'string' && typeof entry.m === 'string'),
+        'لا توجد دفعة صالحة للاسترجاع.')
+      for (const {index,entry} of batch) x.logs.splice(index,0,entry)
+    }
+    function undoLegacyRemoval() {
+      if (!confirm('استرجاع آخر دفعة إلى سجل العمليات بدون تغيير الأرصدة؟')) return
+      try {
+        transact(x => restoreArchivedBatch(x))
+        render()
+        notify('تم استرجاع آخر دفعة.')
+      } catch (e) { notify(e.message) }
+    }
+    function removeRow(k, i) {
+      if (!confirm('حذف السجل وعكس أثره في الإجماليات؟')) return
+      try {
+        transact((x) => {
+          if (k === 'logs') effect(x, x.logs[i], -1)
+          x[k].splice(i, 1)
+        })
+        render()
+      } catch (e) {
+        notify(e.message)
+      }
+    }
+    function worker(i = -1) {
+      const w = f.staff[i] || {}
+      edit(
+        'تسجيل العمالة',
+        field('n', 'اسم العامل', w.n, 'text', 'required list="workers"') +
+          '<datalist id="workers">' +
+          options([...new Set(f.staff.map((a) => a.n))]) +
+          '</datalist>' +
+          dateInput(dateOf(w)) +
+          pair(
+            select('s', 'الحالة', ['حضور', 'غياب', 'نصف يوم'], w.s),
+            num('r', 'أجر اليوم بالجنيه', w.r, 0, 0.01),
+          ),
+        (v) => {
+          safeName(v.n)
+          check(v.date <= day(), 'لا يمكن تسجيل حضور مستقبلي')
+          check(
+            !f.staff.some((a, j) => j !== i && a.n === v.n && dateOf(a) === v.date),
+            'مسجل في هذا اليوم. عدّل السجل الموجود.',
+          )
+          transact((x) => (x.staff[i < 0 ? x.staff.length : i] = { ...w, ...v, r: +v.r }))
+        },
+      )
+    }
+    function finance(i = -1) {
+      const a = f.fin[i] || {}
+      edit(
+        'حركة مالية',
+        pair(
+          select('type', 'النوع', ['مصروف', 'إيراد'], a.a > 0 ? 'إيراد' : 'مصروف'),
+          num('a', 'المبلغ بالجنيه', Math.abs(a.a) || '', 0.01, 0.01),
+        ) +
+          field('d', 'البيان', a.d) +
+          dateInput(dateOf(a)),
+        (v) => {
+          check(v.d, 'أدخل البيان')
+          transact(
+            (x) =>
+              (x.fin[i < 0 ? x.fin.length : i] = {
+                d: v.d,
+                a: v.type === 'إيراد' ? +v.a : -v.a,
+                date: v.date,
+              }),
+          )
+        },
+      )
+    }
+    function equipment() {
+      edit(
+        'تحديث رصيد المعدات',
+        field('n', 'اسم المعدة', '', 'text', 'required list="tools"') +
+          '<datalist id="tools">' +
+          options(Object.keys(f.tools)) +
+          '</datalist>' +
+          num('q', 'العدد الكلي بعد التحديث', '', 0, 1),
+        (v) => {
+          safeName(v.n)
+          transact((x) => (x.tools[v.n] = +v.q))
+        },
+      )
+    }
+    function dateOf(l) {
+      if (l.date) return l.date
+      if (l.s && l.d && Number.isFinite(Date.parse(l.d))) return day(new Date(l.d))
+      const m = String(l.dt || l.d)
+        .replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
+        .replace(/[‎‏]/g, '')
+        .match(/^(\d+)\/(\d+)\/(\d{4})/)
+      return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : ''
+    }
+    function details(l) {
+      return [
+        l.area && l.area + ' فدان',
+        l.qty && l.qty + ' كجم',
+        l.hours && l.hours + ' ساعة × ' + l.flow + ' م³/ساعة = ' + fmt(l.hours * l.flow) + ' م³',
+        ...(l.items || []).map(
+          (a) => a.n + ' ' + a.q + ' كجم' + (l.basis === 'لكل فدان' ? ' (' + a.rate + ' كجم/فدان)' : ''),
+        ),
+        l.tankLitres && l.tankCount && fmt(l.tankCount) + ' تنك × ' + fmt(l.tankLitres) + ' لتر = ' + fmt(l.tankCount * l.tankLitres) + ' لتر',
+        l.contractor && 'مقاول: ' + l.contractor,
+        l.crew && l.crew + ' عامل',
+        l.m,
+        l.note,
+      ]
+        .filter(Boolean)
+        .join(' • ')
+    }
+    function records(k = 'logs') {
+      return f[k]
+        .map((l, i) => ({ l, i, date: dateOf(l) }))
+        .filter(
+          ({ l, date }) =>
+            (!filters.from || date >= filters.from) &&
+            (!filters.to || (date && date <= filters.to)) &&
+            (!filters.zone || l.zone === filters.zone) &&
+            (!filters.t || l.t === filters.t) &&
+            (!filters.q || [l.n, l.t, l.zone, k === 'logs' ? details(l) : l.d].join(' ').includes(filters.q)),
+        )
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.i - a.i)
+    }
+    function controls() {
+      return (
+        '<section class="filters">' +
+        pair(field('from', 'من', filters.from, 'date', ''), field('to', 'إلى', filters.to, 'date', '')) +
+        ([1, 7].includes(page)
+          ? pair(
+              select('t', 'الخدمة', ['الكل', ...types], filters.t),
+              select('zone', 'الحوشة', ['الكل', 'المزرعة بالكامل', ...f.zones.map((z) => z.n)], filters.zone),
+            )
+          : '') +
+        (page !== 7 ? field('q', 'بحث', filters.q, 'search', '') : '') +
+        '<div class="actions">' +
+        btn('تطبيق', 'filterRows()', 'primary') +
+        btn('مسح الفلاتر', 'go(page)') +
+        (page === 7 ? btn('آخر ٧ أيام', 'reportLastWeek()') : '') +
+        '</div></section>'
+      )
+    }
+    function reportLastWeek(now = new Date()) {
+      const next = {}
+      document.querySelectorAll('.filters [name]').forEach(el => {
+        next[el.name] = el.value === 'الكل' ? '' : el.value.trim()
+      })
+      const start = new Date(now)
+      start.setDate(start.getDate() - 6)
+      filters = { ...filters, ...next, from: day(start), to: day(now) }
+      render()
+    }
+    function materialsUsed(rows) {
+      const byName = new Map()
+      for (const {l} of rows)
+        if (!l.plan) for (const item of l.items || []) byName.set(item.n, round((byName.get(item.n) || 0) + item.q))
+      return [...byName]
+    }
+    function filterRows() {
+      const next = {}
+      document
+        .querySelectorAll('.filters [name]')
+        .forEach((el) => (next[el.name] = el.value === 'الكل' ? '' : el.value.trim()))
+      if (next.from && next.to && next.from > next.to) return notify('راجع ترتيب التاريخين')
+      filters = next
+      render()
+    }
+    function actions(fn, k, i) {
+      return page === 7
+        ? ''
+        : '<div class="actions">' +
+            btn('تعديل', fn + '(' + i + ')') +
+            btn('حذف', `removeRow('${k}',${i})`, 'danger') +
+            '</div>'
+    }
+    function logView({ l, i }) {
+      const overdue = l.plan && l.date < day()
+      return `<article><div class="row"><b>${esc(l.t)} • ${esc(l.zone || 'عام')}</b><span class="tag ${l.plan ? 'warn' : ''}">${overdue ? 'متأخر' : l.remainingPlan ? 'متبقي من الخطة' : l.plan ? 'مخطط' : 'منفذ'}</span></div>
+ <small>${esc(l.date || l.d)}</small><p>${esc(details(l))}</p>${/^data:image\/(jpeg|png|webp);base64,/.test(l.img) ? '<img alt="صورة ميدانية" loading="lazy" src="' + esc(l.img) + '">' : ''}
+ ${page === 7 ? '' : (l.plan ? btn('تسجيل التنفيذ', 'operation(' + i + ',true)', 'primary') : '') + (l.date ? actions('operation', 'logs', i) : btn('ملاحظة', 'operation(' + i + ')') +
+   (page === 1 ? '<label><input type="checkbox" class="legacy-pick" style="display:inline;width:auto;min-height:auto" value="' + i + '"> تحديد السجل القديم للحذف</label>' : ''))}</article>`
+    }
+    const wage = (l) => l.r * (l.s === 'حضور' ? 1 : l.s === 'نصف يوم' ? 0.5 : 0)
+    function ledger(k) {
+      const staff = k === 'staff',
+        rows = records(k),
+        total = sum(rows, (r) => (staff ? wage(r.l) : r.l.a))
+      let h = staff
+        ? '<article>مستحقات العمالة • <b>' +
+          fmt(total) +
+          ' جنيه</b><p>تُسجّل المدفوعات في المالية يدوياً.</p></article>'
+        : '<div class="grid">' +
+          card(
+            'الوارد',
+            sum(rows, (r) => Math.max(0, r.l.a)),
+            'جنيه',
+          ) +
+          card(
+            'المنصرف',
+            sum(rows, (r) => Math.max(0, -r.l.a)),
+            'جنيه',
+          ) +
+          card('الصافي', total, 'جنيه') +
+          '</div>'
+      if (staff) {
+        const groups = new Map()
+        for (const { l } of rows) {
+          const g = groups.get(l.n) || { days: 0, absent: 0, pay: 0 }
+          g.days += l.s === 'حضور' ? 1 : l.s === 'نصف يوم' ? 0.5 : 0
+          g.absent += Number(l.s === 'غياب')
+          g.pay += wage(l)
+          groups.set(l.n, g)
+        }
+        for (const [name, g] of groups)
+          h +=
+            '<article><b>' +
+            esc(name) +
+            '</b> • ' +
+            g.days +
+            ' يوم عمل • ' +
+            g.absent +
+            ' غياب • ' +
+            fmt(g.pay) +
+            ' جنيه</article>'
+      }
+      return (
+        h +
+        (rows
+          .map(
+            ({ l, i, date }) =>
+              '<article><div class="row"><b>' +
+              esc(staff ? l.n + ' • ' + l.s : l.d) +
+              '</b><b>' +
+              fmt(staff ? wage(l) : l.a) +
+              ' جنيه</b></div><small>' +
+              esc(date || l.dt || l.d) +
+              '</small>' +
+              actions(staff ? 'worker' : 'finance', k, i) +
+              '</article>',
+          )
+          .join('') || empty())
+      )
+    }
+    function download(name, content, type) {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([content], { type }))
+      a.download = name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+    }
+    function backup() {
+      download('AGRO-' + Date.now() + '.json', JSON.stringify(db), 'application/json')
+    }
+    function resetRecords() {
+      if ($('resetConfirm')?.value.trim() !== 'تصفير') return notify('اكتب «تصفير» للتأكيد.')
+      try {
+        check(Object.keys(db.farms).length, 'لا توجد سجلات لتصفيرها.')
+        check(localStorage.getItem(key) === raw, 'تغيّرت البيانات في نافذة أخرى. أعد تحميل الصفحة.')
+        try {
+          localStorage.setItem(resetArchiveKey, raw)
+          check(localStorage.getItem(resetArchiveKey) === raw, 'تعذر التحقق من النسخة الاحتياطية.')
+        } catch {
+          throw Error('تعذر حفظ النسخة الاحتياطية؛ السجلات لم تُمسح.')
+        }
+        transact((_, d) => { d.cur = ''; d.farms = {} })
+        filters = {}
+        render()
+        notify('تم تصفير السجلات. يمكنك استرجاع آخر نسخة من هذا المتصفح.')
+      } catch (e) { notify(e.message) }
+    }
+    function recoverBeforeReset() {
+      try {
+        check(!Object.keys(db.farms).length, 'الاسترجاع المباشر متاح فقط إذا لم تضف سجلات جديدة.')
+        const saved = localStorage.getItem(resetArchiveKey)
+        check(saved, 'لا توجد نسخة قبل التصفير على هذا المتصفح.')
+        const data = validate(JSON.parse(saved))
+        transact((_, d) => { d.cur = data.cur; d.farms = data.farms })
+        render()
+        notify('تم استرجاع سجلات المزارع.')
+      } catch (e) { notify(e.message) }
+    }
+    function downloadBeforeReset() {
+      try {
+        const saved = localStorage.getItem(resetArchiveKey)
+        check(saved, 'لا توجد نسخة قبل التصفير على هذا المتصفح.')
+        download('AGRO-before-reset-' + Date.now() + '.json', saved, 'application/json')
+      } catch (e) { notify(e.message) }
+    }
+    async function restore(input) {
+      try {
+        const data = validate(JSON.parse(await input.files[0].text()))
+        check(Object.keys(data.farms).length, 'النسخة فارغة')
+        if (!confirm('إضافة المزارع كنسخ مستقلة دون تغيير السجلات الحالية؟')) return
+        transact((_, d) => {
+          let id = Date.now()
+          for (const x of Object.values(data.farms)) {
+            while (Object.hasOwn(d.farms, 'f' + id)) id++
+            if (Object.values(d.farms).some((a) => a.name === x.name)) x.name += ' (مسترجعة ' + id + ')'
+            d.cur = 'f' + id++
+            d.farms[d.cur] = x
+          }
+        })
+        go(0)
+        notify('تم الاسترجاع')
+      } catch (e) {
+        notify(e.message)
+      } finally {
+        input.value = ''
+      }
+    }
+    function csv() {
+      const rows = [['المزرعة', 'التاريخ', 'القسم', 'الحالة', 'الحوشة', 'التفاصيل', 'جنيه']]
+      for (const { l, date } of records())
+        rows.push([f.name, date || l.d, l.t, l.plan ? 'مخطط' : 'منفذ', l.zone, details(l), ''])
+      if (!filters.zone && !filters.t) {
+        for (const { l, date } of records('staff')) rows.push([f.name, date, 'عمالة', l.s, '', l.n, wage(l)])
+        for (const { l, date } of records('fin')) rows.push([f.name, date || l.dt, 'مالية', '', '', l.d, l.a])
+      }
+      const quote = (x) =>
+        '"' +
+        (typeof x === 'string' && /^\s*[=+@-]/.test(x) ? "'" : '') +
+        String(x ?? '').replaceAll('"', '""') +
+        '"'
+      download(
+        'AGRO-' + day() + '.csv',
+        '\ufeff' + rows.map((r) => r.map(quote).join(',')).join('\r\n'),
+        'text/csv;charset=utf-8',
+      )
+    }
+    function render() {
+      f = db.farms[db.cur]
+      if (!f) page = 8
+      $('farms').innerHTML =
+        Object.entries(db.farms)
+          .map(([id, x]) => '<option ' + (id === db.cur ? 'selected' : '') + '>' + esc(x.name) + '</option>')
+          .join('') || '<option>أول مزرعة</option>'
+      $('tabs').innerHTML = f
+        ? tabs.map((n, i) => btn(n, 'go(' + i + ')', page === i ? 'on' : '')).join('')
+        : ''
+      const heading = (l, a) =>
+        '<div class="row"><h2>' + tabs[page] + '</h2>' + btn('＋ ' + l, a + '()', 'primary') + '</div>'
+      let h = ''
+      switch (page) {
+        case 0:
+          h = home()
+          break
+        case 1:
+          h = heading('عملية', 'operation') + controls() +
+            '<div class="actions">' +
+            (f.logs.some(l => !l.date) ? btn('حذف السجلات القديمة المحددة', 'moveSelectedLegacy()', 'danger') : '') +
+            (f.removedLogBatches?.length ? btn('استرجاع آخر دفعة محذوفة', 'undoLegacyRemoval()') : '') +
+            '</div>' + (records().map(logView).join('') || empty())
+          break
+        case 2:
+          h =
+            heading('حوشة', 'zone') +
+            metrics() +
+            f.zones
+              .map(
+                (z, i) =>
+                  '<article><div class="row"><b>' +
+                  esc(z.n) +
+                  ' • ' +
+                  esc(z.ty) +
+                  '</b>' +
+                  btn('تعديل', 'zone(' + i + ')') +
+                  '</div>' +
+                  esc(z.t) +
+                  ' شجرة • ' +
+                  esc(z.area || '—') +
+                  ' فدان</article>',
+              )
+              .join('')
+          break
+        case 3:
+          h =
+            heading('حركة', 'stock') +
+            '<div class="grid">' +
+            Object.entries(f.stock)
+              .map(([n, q]) => card(esc(n), q, 'كجم • حد التنبيه ' + fmt(f.limits[n] || 0)))
+              .join('') +
+            '</div><h3>سجل الحركة</h3>' +
+            (f.stockLogs
+              .slice()
+              .reverse()
+              .map(
+                (a) =>
+                  '<article><b>' +
+                  esc(a.name) +
+                  ' • ' +
+                  esc(a.reason || 'توريد') +
+                  '</b><p>' +
+                  fmt(a.old) +
+                  ' ← ' +
+                  fmt(a.new) +
+                  ' كجم</p><small>' +
+                  esc(a.date) +
+                  ' • التغير ' +
+                  fmt(a.added) +
+                  '</small></article>',
+              )
+              .join('') || empty())
+          break
+        case 4:
+          h = heading('يومية', 'worker') + controls() + ledger('staff')
+          break
+        case 5:
+          h = heading('حركة', 'finance') + controls() + ledger('fin')
+          break
+        case 6:
+          h =
+            heading('تحديث العدد', 'equipment') +
+            '<div class="grid">' +
+            (Object.entries(f.tools)
+              .map(([n, q]) => card(esc(n), q, 'قطعة'))
+              .join('') || empty()) +
+            '</div>'
+          break
+        case 7: {
+          const rows = records(),
+            done = rows.filter((r) => !r.l.plan)
+          h =
+            '<h2>تقرير • ' +
+            esc(f.name) +
+            (filters.zone ? ' • ' + esc(filters.zone) : '') +
+            '</h2>' +
+            esc(filters.from || 'البداية') +
+            ' — ' +
+            esc(filters.to || 'آخر سجل') +
+            controls() +
+            '<div class="actions">' +
+            btn('طباعة / PDF', 'window.print()', 'primary') +
+            btn('تصدير CSV', 'csv()') +
+            '</div>' +
+            '<div class="grid">' +
+            card('منفذ', done.length, 'عملية') +
+            card('مخطط', rows.length - done.length, 'عملية') +
+            card(
+              'مياه الري',
+              sum(done, (r) => r.l.hours * r.l.flow || 0),
+              'م³',
+            ) +
+            card(
+              'حصاد',
+              sum(done, (r) => r.l.qty || 0),
+              'كجم',
+            ) +
+            '</div><small>كميات الفترة تشمل السجلات الرقمية الجديدة فقط. إجمالي المحصول التاريخي في الرئيسية.</small>' +
+            '<h2>الخامات المصروفة في التنفيذ</h2>' +
+            (materialsUsed(rows).map(([n,q]) => '<article>' + esc(n) + ' • ' + fmt(q) + ' كجم</article>').join('') ||
+              empty('لا توجد كميات خامات مسجلة للعمليات المنفذة في الفترة.')) +
+            (filters.zone || filters.t ? '<small>المالية والعمالة للمزرعة كلها، لذلك لا تظهر في تقرير حوشة أو خدمة محددة.</small>' :
+              '<h2>المالية</h2>' + ledger('fin') + '<h2>العمالة</h2>' + ledger('staff')) +
+            '<h2>العمليات</h2>' +
+            rows.map(logView).join('')
+          break
+        }
+        case 8:
+          h =
+            (f
+              ? heading('مزرعة', 'farmForm')
+              : '<div class="hero">' +
+                scene +
+                '<h1>إدارة المشروعات الزراعية</h1><p>سجّل الحوش والعمالة وتابع مصروفات الموسم</p>' +
+                btn('＋ أضف أول مزرعة', 'farmForm()', 'accent') +
+                '</div>') +
+            Object.values(db.farms)
+              .map(
+                (x, i) =>
+                  '<article><h3>' +
+                  esc(x.name) +
+                  '</h3><small>' +
+                  x.logs.length +
+                  ' عملية • ' +
+                  x.zones.length +
+                  ' حوشة</small><div class="actions">' +
+                  btn('فتح', 'switchFarm(' + i + ')', 'primary') +
+                  btn('تعديل', 'farmForm(' + i + ')') +
+                  btn('حذف', 'removeFarm(' + i + ')', 'danger') +
+                  '</div></article>',
+              )
+              .join('') +
+            '<section><h3>النسخ الاحتياطي</h3><p>حمّل جميع المزارع قبل تغيير الجهاز أو مسح بيانات المتصفح.</p><div class="actions">' +
+            (f ? btn('تنزيل نسخة JSON', 'backup()') : '') +
+            '</div><label>استرجاع نسخة JSON<input type="file" accept=".json" onchange="if(this.files.length)restore(this)"></label></section>' +
+            '<section><h3>تصفير السجلات</h3><p>يُفرّغ كل المزارع وبياناتها في هذه النسخة على هذا المتصفح فقط. لا يمس السجلات المنفصلة على روابط /farm. نزّل نسخة JSON خاصة بك أولاً؛ يحتفظ المتصفح بآخر نسخة قبل التصفير ويمكن تنزيلها هنا.</p>' +
+            (f ? '<label for="resetConfirm">اكتب «تصفير» للتأكيد</label><input id="resetConfirm" autocomplete="off"><div class="actions">' +
+              btn('تصفير كل السجلات', 'resetRecords()', 'danger') + '</div>' : '') +
+            '<div class="actions">' +
+            btn('تنزيل نسخة ما قبل التصفير', 'downloadBeforeReset()') +
+            btn('استرجاع سجلات ما قبل التصفير', 'recoverBeforeReset()') + '</div></section>'
+      }
+      $('body').innerHTML = h
+    }
+    try {
+      raw = localStorage.getItem(key)
+      db = validate(raw === null ? { cur: '', farms: {} } : JSON.parse(raw))
+      render()
+    } catch {
+      $('body').innerHTML =
+        '<article>تعذر فتح البيانات المحلية. لم يتم استبدالها. تحقق من صلاحيات التخزين.</article>'
+      if (raw)
+        $('body').innerHTML += btn('حفظ البيانات الأصلية', `download('original.json',raw,'application/json')`)
+    }
+  </script>
 </html>
