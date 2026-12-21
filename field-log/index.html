@@ -1,209 +1,1596 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="theme-color" content="#173a31"><title>دفتر المزرعة | بداية جديدة</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#173a31;font:16px/1.65 system-ui,sans-serif}main,header>div{max-width:980px;margin:auto;padding:18px}header{background:#173a31;color:#fff}header small{color:#d3e7da}.row,.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.row{justify-content:space-between}h1,h2,h3,p{margin:0 0 8px}h1{font-size:clamp(24px,5vw,33px)}h2{font-size:21px}.hero{background:#e4ecd9;border-radius:24px;padding:24px;margin:12px 0 16px}.hero p{max-width:45ch}.hero small{font-weight:700;color:#395a43}.grid,.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0;}section,article,.metric{min-width:0}section.panel,article,.metric,nav{background:#fff;border:1px solid #d9e3d7;border-radius:16px;padding:14px;margin:10px 0}nav{display:flex;gap:8px;flex-wrap:wrap}button,select,input,textarea{font:inherit;border:1px solid #ccd7cb;background:#fff;color:inherit;border-radius:10px;padding:9px 11px;min-height:44px;max-width:100%}button{cursor:pointer;font-weight:700}button.primary,button.active{background:#216049;color:white;border-color:#216049}.danger{color:#9d311f}.muted{color:#45645a}label{display:block;font-weight:600;margin:5px 0}label input,label select,label textarea{display:block;width:100%;margin-top:4px}textarea{resize:vertical}.metric strong{display:block;font-size:24px}.metric small{color:#45645a}.badge{border-radius:99px;background:#e0ebdf;padding:3px 9px;font-size:13px}.badge.plan{background:#f8edc7}.notice{min-height:24px;font-size:14px;font-weight:700}.empty{padding:18px 8px;text-align:center;color:#45645a}.name{overflow-wrap:anywhere}.material{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;margin:8px 0}.material input,.material select{min-width:0;width:100%;padding:7px}.material button{padding:5px}dialog{width:min(660px,calc(100% - 18px));max-height:92dvh;border:1px solid #ccd7cb;border-radius:18px;padding:17px;color:#173a31}dialog::backdrop{background:#132c25b5}.error{color:#9d311f;min-height:22px;margin:2px 0}.report{white-space:normal}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-@media(max-width:570px){main,header>div{padding:12px}.hero{padding:17px}nav>button{flex:1 1 34%}.material{grid-template-columns:1.7fr 1fr;gap:5px}.material button{grid-column:2}.cards{gap:5px}.metric{padding:8px}.metric small{font-size:12px}}
-@media print{header,nav,.noPrint,dialog,.notice{display:none!important}main{max-width:none;background:white}article{break-inside:avoid}}
-</style></head>
-<body><header><div class="row"><div><strong>دفتر المزرعة</strong><br><small>مساحة عمل مستقلة</small></div><label for="farmPick"><span class="sr">المزرعة</span><select id="farmPick"><option>لا توجد مزارع</option></select></label></div></header>
-<main><nav id="nav" aria-label="التنقل"><button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button><button data-tab="report">التقارير</button><button data-tab="settings">المزارع والنسخ</button></nav><div class="notice" id="notice" role="status"></div><div id="view"></div></main>
-<dialog id="modal"><div class="row"><h2 id="formTitle"></h2><button type="button" id="close">إغلاق</button></div><form id="editor"><div id="fields"></div><div class="error" id="error" role="alert"></div><button class="primary" id="saveBtn">حفظ</button></form></dialog>
-<input type="file" accept=".json,application/json" id="import" hidden>
-<script>
-'use strict';
-const KEY="FIELD_NOTEBOOK_EMPTY_20261222_V1";
-const TYPES=["تسميد","رش","ري","تقليم","حصاد","حشائش","صيانة","معاينة فنية","قياس هندسي","أخرى"];
-const UNITS=["كجم","لتر","جم","مل","عبوة"];
-const $=x=>document.getElementById(x);
-const empty=()=>({schema:1,active:"",farms:[]});
-let db=empty(), raw=null, readBlocked=false, tab="home", filters={zone:"",from:"",to:""}, submit=null;
-const esc=x=>String(x??"").replace(/[&<>"']/g,a=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[a]);
-const arr=x=>Array.isArray(x);
-const day=(d=new Date())=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
-const validDate=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x));
-const number=x=>Number.isFinite(+x)&&+x>0&&+x<=1e9;
-const fmt=x=>Number(x).toLocaleString("en-US",{maximumFractionDigits:3});
-const check=(ok,msg)=>{if(!ok)throw Error(msg)};
-const title=x=>String(x??"").trim().slice(0,150);
-const freshId=()=>globalThis.crypto?.randomUUID?.()??(Date.now()+"-"+Math.random().toString(36).slice(2));
-const farm=()=>db.farms.find(f=>f.id===db.active);
-const button=(label,action,cls="",id="")=>'<button type="button" data-action="'+action+'"'+(id?' data-id="'+esc(id)+'"':'')+' class="'+cls+'">'+esc(label)+'</button>';
-const metric=(label,n)=>'<div class="metric"><small>'+esc(label)+'</small><strong>'+esc(n)+'</strong></div>';
-const option=(value,txt,chosen)=>'<option value="'+esc(value)+'"'+(String(value)===String(chosen)?' selected':'')+'>'+esc(txt)+'</option>';
-const input=(name,label,value='',type='text',attrs='')=>'<label>'+esc(label)+'<input name="'+name+'" value="'+esc(value)+'" type="'+type+'" '+attrs+'></label>';
-const select=(name,label,rows,chosen='')=>'<label>'+esc(label)+'<select name="'+name+'">'+rows.map(x=>option(x[0],x[1],chosen)).join('')+'</select></label>';
-function notify(s){$("notice").textContent=s}
-function decode(value){
- check(value?.schema===1&&arr(value.farms)&&typeof value.active==="string","ده مش ملف نسخة احتياطية من دفتر المزرعة الجديد.");
- const farmIds=new Set();
- for(const f of value.farms){
-  check(typeof f?.id==="string"&&!farmIds.has(f.id)&&typeof f.name==="string"&&arr(f.zones)&&arr(f.logs),"ملف المزارع غير صالح.");
-  farmIds.add(f.id);
-  const zs=new Set();
-  for(const z of f.zones){check(typeof z?.id==="string"&&!zs.has(z.id)&&typeof z.name==="string"&&number(z.area),"بيانات حوشة غير صالحة.");zs.add(z.id)}
-  const ids=new Set();
-  for(const l of f.logs){
-   check(typeof l?.id==="string"&&!ids.has(l.id)&&TYPES.includes(l.type)&&validDate(l.date)&&["planned","done"].includes(l.state)&&(!l.zone||zs.has(l.zone))&&number(l.area)&&arr(l.materials),"عملية غير صالحة في الملف.");
-   ids.add(l.id);
-   for(const m of l.materials)check(typeof m?.name==="string"&&number(m.rate)&&number(m.total)&&UNITS.includes(m.unit)&&["total","area"].includes(m.basis),"خامة غير صالحة في الملف.");
-  }
- }
- if(!farmIds.has(value.active))value.active=value.farms[0]?.id??"";
- return value;
-}
-function save(fn){
- check(!readBlocked,"التخزين الحالي غير قابل للقراءة. نزّل النسخة الأصلية قبل أي تغيير.");
- const current=localStorage.getItem(KEY);
- check(current===raw,"سجل المزرعة اتغير في نافذة أخرى. حدّث الصفحة أولاً.");
- const next=structuredClone(db);fn(next);
- const validated=decode(next), serialized=JSON.stringify(validated);
- localStorage.setItem(KEY,serialized);
- raw=serialized;db=validated;
-}
-function setTab(to){tab=to;filters={zone:"",from:"",to:""};notify("");render()}
-function load(){
- try{raw=localStorage.getItem(KEY);db=raw===null?empty():decode(JSON.parse(raw))}
- catch{readBlocked=true;notify("تعذر قراءة البيانات. لم يتم تعديلها. تستطيع تنزيل الملف الأصلي من المزارع والنسخ.");tab="settings"}
- render();
-}
-function openEditor(name,body,cb){
- $("formTitle").textContent=name;$("fields").innerHTML=body;$("error").textContent="";submit=cb;$("modal").showModal();
-}
-function addFarm(){
- openEditor("إضافة مزرعة",input("name","اسم المزرعة","","text","required maxlength=150")+input("place","الموقع (اختياري)","","text","maxlength=150"),v=>{
-  const name=title(v.name);check(name,"اكتب اسم المزرعة");const id=freshId();
-  save(x=>{x.farms.push({id,name,place:title(v.place),zones:[],logs:[]});x.active=id});tab="home"
- });
-}
-function editZone(id){
- const f=farm();if(!f)return addFarm();
- const old=f.zones.find(z=>z.id===id);
- openEditor(old?"تعديل الحوشة":"إضافة حوشة",input("name","اسم الحوشة",old?.name,"text","required maxlength=150")+
-  '<div class="pairs">'+input("area","المساحة بالفدان",old?.area,"number","required min=.001 max=1000000 step=.001")+input("trees","عدد الأشجار",old?.trees,"number","min=0 max=100000000 step=1")+'</div>'+input("variety","الصنف (اختياري)",old?.variety,"text","maxlength=150"),v=>{
-  const name=title(v.name);check(name&&number(v.area),"اكتب اسم الحوشة ومساحتها");const trees=+v.trees||0;check(Number.isInteger(trees)&&trees>=0,"راجع عدد الأشجار");
-  const z={id:old?.id||freshId(),name,area:+v.area,trees,variety:title(v.variety)};
-  save(x=>{const list=x.farms.find(y=>y.id===f.id).zones;if(old)list[list.findIndex(y=>y.id===id)]=z;else list.push(z)})
- });
-}
-function mix(m={}){
- const row=document.createElement("div");row.className="material";
- row.innerHTML='<input aria-label="الخامة" placeholder="اسم الخامة" maxlength="150" required value="'+esc(m.name)+'"><input aria-label="الكمية" type="number" placeholder="الكمية" min=".001" step=".001" required value="'+esc(m.rate)+'"><select aria-label="الوحدة">'+UNITS.map(u=>option(u,u,m.unit)).join('')+'</select><select aria-label="أساس الكمية">'+option("total","إجمالي",m.basis)+option("area","لكل فدان",m.basis)+'</select>'+button("إزالة","removeMix","danger");
- $("mixes")?.append(row);
-}
-function calcMaterial(name,rate,unit,basis,area){
- const clean=title(name);check(clean&&number(rate)&&UNITS.includes(unit)&&["area","total"].includes(basis),"راجع اسم الخامة والكمية والوحدة.");
- const total=Math.round(rate*(basis==="area"?area:1)*1000)/1000;
- check(number(total),"إجمالي الخامة صغير جدًا أو خارج النطاق.");return {name:clean,rate:+rate,unit,basis,total}
-}
-function editLog(id,finish=false){
- const f=farm();if(!f)return addFarm();
- const old=f.logs.find(l=>l.id===id);
- check(!id||old&&!old.archived,"العملية غير متاحة");
- const planned=finish&&old?.state==="planned";
- openEditor(planned?"تسجيل التنفيذ الفعلي":old?"تعديل العملية":"تسجيل عملية",
- '<div class="pairs">'+select("type","نوع العملية",TYPES.map(t=>[t,t]),old?.type)+select("state","الحالة",[["done","منفذة"],["planned","مخططة"]],planned?"done":old?.state)+
- input("date","التاريخ",planned?day():old?.date||day(),"date","required")+select("zone","الحوشة",[["","المزرعة بدون تحديد حوشة"],...f.zones.map(z=>[z.id,z.name])],old?.zone)+
- input("area","المساحة المشمولة بالفدان",old?.area,"number","required min=.001 max=1000000 step=.001")+
- input("contractor","المقاول الخارجي (اختياري)",old?.contractor,"text","maxlength=150")+
- input("crew","عدد العمال (اختياري)",old?.crew||"","number","min=1 max=99999 step=1")+'</div>'+
- '<section class="panel"><h3>الخامات أو جرعات الخلطة</h3><p class="muted">اختر لكل فدان أو إجمالي العملية، وحدد الوحدة لكل خامة.</p><div id="mixes"></div>'+button("＋ خامة","addMix")+'</section>'+
- '<details><summary>تفاصيل الرش والري</summary><div class="pairs">'+input("tank","سعة التنك باللتر",old?.tank||"","number","min=.001 step=.001")+input("tanks","عدد التنكات",planned?"":old?.tanks||"","number","min=.001 step=.001")+input("hours","عدد ساعات الري",planned?"":old?.hours||"","number","min=.001 step=.001")+input("flow","التصرف م³/ساعة",old?.flow||"","number","min=.001 step=.001")+'</div></details>'+
- '<label>ملاحظات العمل<textarea name="notes" rows="3" maxlength="1800">'+esc(old?.notes||"")+'</textarea></label>',v=>{
- const area=+v.area;check(number(area)&&validDate(v.date),"راجع المساحة والتاريخ");
- if(v.state==="done")check(v.date<=day(),"اختار «مخططة» لو الموعد لسه مجاش.");
- if(planned)check(v.state==="done"&&v.type===old.type&&v.zone===old.zone&&area<=old.area,"التنفيذ لازم لنفس العملية والحوشة وبمساحة لا تزيد عن الخطة.");
- const z=f.zones.find(z=>z.id===v.zone);if(z)check(area<=z.area,"مساحة العملية أكبر من مساحة الحوشة.");
- const materials=[...$("mixes").children].map(row=>{const [n,q]=row.querySelectorAll("input"),[u,b]=row.querySelectorAll("select");return calcMaterial(n.value,+q.value,u.value,b.value,area)});
- const optional=x=>x===""?0:(check(number(x),"راجع الكميات أو الساعات أو العمالة."),+x);
- const tank=optional(v.tank),tanks=optional(v.tanks),hours=optional(v.hours),flow=optional(v.flow),crew=optional(v.crew);
- check(Number.isInteger(crew),"اكتب عدد العمال كعدد صحيح.");
- check(Boolean(tank)===Boolean(tanks),"سجّل سعة التنك وعدد التنكات مع بعض.");
- check(Boolean(hours)===Boolean(flow),"سجّل ساعات الري والتصرف مع بعض.");
- const rec={id:old?.id||freshId(),type:v.type,state:v.state,date:v.date,zone:v.zone,area,materials,tank,tanks,hours,flow,crew,contractor:title(v.contractor),notes:String(v.notes||"").trim().slice(0,1800),archived:false};
- save(x=>{
-  const target=x.farms.find(y=>y.id===f.id).logs;
-  if(old)target[target.findIndex(l=>l.id===old.id)]=rec;else target.push(rec);
-  if(planned&&area<old.area){
-   const remainder=Math.round((old.area-area)*1000)/1000;
-   const remainingMaterials=old.materials.map(m=>{
-    const nextRate=m.basis==="area"?m.rate:Math.round(m.rate*remainder/old.area*1000)/1000;
-    return nextRate<=0?null:calcMaterial(m.name,nextRate,m.unit,m.basis,remainder)
-   }).filter(Boolean);
-   const prop=v=>Math.round((+v||0)*remainder/old.area*1000)/1000;
-   target.push({...old,id:freshId(),area:remainder,materials:remainingMaterials,tanks:prop(old.tanks),hours:prop(old.hours)})
-  }
- });tab="log"
- });
- for(const m of old?.materials||[])mix(planned&&m.basis==="total"?{...m,rate:""}:m);
- if(old?.tank||old?.hours)$("fields").querySelector("details").open=true;
- const zone=$("editor").elements.zone;zone.addEventListener("change",()=>{const z=f.zones.find(z=>z.id===zone.value);if(z)$("editor").elements.area.value=z.area})
-}
-function logList(f,archived=false){return f.logs.filter(x=>!!x.archived===archived&&(!filters.zone||x.zone===filters.zone)&&(!filters.from||x.date>=filters.from)&&(!filters.to||x.date<=filters.to)).sort((a,b)=>b.date.localeCompare(a.date))}
-function moveLog(id,archived){const f=farm();const l=f?.logs.find(l=>l.id===id);if(!l)return;
- if(archived&&!confirm("تنقل العملية للأرشيف؟ تقدر ترجعها في أي وقت."))return;
- save(x=>{x.farms.find(f=>f.id===db.active).logs.find(x=>x.id===id).archived=archived});render();notify(archived?"اتنقلت للأرشيف.":"اترجعت للسجل.") 
-}
-function zoneName(f,id){return f.zones.find(z=>z.id===id)?.name||"المزرعة"}
-function details(l){return [fmt(l.area)+" فدان",l.tank&&l.tanks?fmt(l.tank*l.tanks)+" لتر رش":"",l.flow&&l.hours?fmt(l.flow*l.hours)+" م³ ري":"",l.contractor?"مقاول: "+l.contractor:"",l.crew?fmt(l.crew)+" عامل":"",l.notes,...l.materials.map(m=>m.name+": "+fmt(m.total)+" "+m.unit+(m.basis==="area"?" ("+fmt(m.rate)+" "+m.unit+"/فدان)":""))].filter(Boolean).join(" • ")}
-function logCard(f,l,controls=true){
- return '<article><div class="row"><strong>'+esc(l.type+' • '+zoneName(f,l.zone))+'</strong><span class="badge '+(l.state==="planned"?"plan":"")+'">'+(l.state==="planned"?"مخططة":"منفذة")+'</span></div><small class="muted">'+esc(l.date)+'</small><p>'+esc(details(l))+'</p>'+
- (controls?'<div class="actions noPrint">'+(l.archived?button("استرجاع","unarchive","",l.id):(l.state==="planned"?button("تسجيل التنفيذ","finish","primary",l.id):"")+button("تعديل","editLog","",l.id)+button("أرشفة","archive","danger",l.id))+'</div>':'')+'</article>'
-}
-function filtersBox(f,weekly=false){
- return '<section class="panel noPrint"><div class="pairs">'+select("zone","الحوشة",[["","كل الحوش"],...f.zones.map(z=>[z.id,z.name])],filters.zone)+
- input("from","من",filters.from,"date")+input("to","إلى",filters.to,"date")+'</div><div class="actions">'+button("تطبيق","filter","primary")+(weekly?button("آخر ٧ أيام","week"):"")+button("إلغاء الفلاتر","clear")+'</div></section>'
-}
-function totals(rows){
- const m=new Map();for(const r of rows)if(r.state==="done")for(const a of r.materials){const k=a.name+" ("+a.unit+")";m.set(k,(m.get(k)||0)+a.total)}
- return [...m];
-}
-function download(name,bytes,type){const u=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement("a");a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function csv(){
- const f=farm(),rows=[["المزرعة","الحوشة","التاريخ","العملية","الحالة","المساحة (فدان)","التفاصيل"],...logList(f).map(l=>[f.name,zoneName(f,l.zone),l.date,l.type,l.state==="done"?"منفذة":"مخططة",l.area,details(l)])];
- const q=s=>'"'+(typeof s==="string"&&/^\s*[=+\-@]/.test(s)?"'":"")+String(s??"").replaceAll('"','""')+'"';
- download("field-notebook-"+day()+".csv","\uFEFF"+rows.map(r=>r.map(q).join(",")).join("\r\n"),"text/csv;charset=utf-8");
-}
-function goReport(){
- const now=new Date(),start=new Date(now);start.setDate(start.getDate()-6);filters={...filters,from:day(start),to:day(now)};render()
-}
-function render(){
- const f=farm(), view=$("view");
- $("farmPick").innerHTML=db.farms.length?db.farms.map(a=>option(a.id,a.name,f?.id)).join(""):"<option>لا توجد مزارع</option>";
- for(const b of $("nav").querySelectorAll("button")){b.classList.toggle("active",b.dataset.tab===tab); b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false")}
- if(readBlocked){view.innerHTML='<section class="panel"><h2>التخزين يحتاج مراجعة</h2><p>لم يتم تعديل بياناتك.</p>'+button("تنزيل الملف الأصلي","downloadRaw")+'</section>';return}
- if(!f&&tab!=="settings"){view.innerHTML='<section class="hero"><small>بداية من الصفر</small><h1>أول مزرعة تبدأ من هنا.</h1><p>مفيش مزارع أو عمليات مسجّلة. أضف مزرعتك وابدأ جدول الشغل.</p>'+button("＋ إضافة مزرعة","addFarm","primary")+'</section>';return}
- if(tab==="settings"){
-  view.innerHTML='<section class="panel"><div class="row"><h2>المزارع والحوش</h2>'+button("＋ مزرعة","addFarm","primary")+'</div>'+(f?'<p>'+esc(f.name)+'</p>'+button("＋ حوشة","zone","primary")+f.zones.map(z=>'<article><div class="row"><strong>'+esc(z.name)+'</strong>'+button("تعديل","zone","",z.id)+'</div>'+esc(fmt(z.area)+" فدان • "+fmt(z.trees)+" شجرة"+(z.variety?" • "+z.variety:""))+'</article>').join(""):'<p class="empty">لا توجد مزارع بعد.</p>')+'</section><section class="panel"><h2>النسخ الاحتياطية</h2><p>الحفظ في هذا المتصفح فقط. نزّل نسخة قبل تغيير الجهاز.</p><div class="actions">'+button("تنزيل JSON","backup","primary")+button("استيراد JSON","import")+'</div></section>';return
- }
- if(tab==="home"){
-  const active=f.logs.filter(l=>!l.archived);
-  view.innerHTML='<section class="hero"><small>'+esc(f.place||"مساحة المتابعة الفنية")+'</small><h1 class="name">'+esc(f.name)+'</h1><p>سجّل التنفيذ في الحوشة، وراجع الشغل المتبقي.</p>'+button("＋ تسجيل عملية","addLog","primary")+' '+button("＋ إضافة حوشة","zone")+'</section><div class="cards">'+metric("الحوش",f.zones.length)+metric("مخططة",active.filter(l=>l.state==="planned").length)+metric("منفذة",active.filter(l=>l.state==="done").length)+'</div><section class="panel"><h2>آخر العمليات</h2>'+(active.length?[...active].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4).map(l=>logCard(f,l)).join(""):'<p class="empty">مفيش عمليات مسجّلة.</p>')+'</section>';return
- }
- const rows=logList(f); 
- if(tab==="report"){
-  const done=rows.filter(l=>l.state==="done"), used=totals(rows);
-  view.innerHTML='<h1>تقرير العمليات</h1><p>'+esc(f.name+" • "+(filters.zone?zoneName(f,filters.zone):"كل الحوش")+" • "+(filters.from||"من البداية")+" إلى "+(filters.to||"آخر تسجيل"))+'</p>'+filtersBox(f,true)+'<div class="actions noPrint">'+button("تنزيل CSV","csv","primary")+button("طباعة / PDF","print")+'</div><div class="cards">'+metric("منفذة",done.length)+metric("مخططة",rows.length-done.length)+metric("مياه الري م³",fmt(done.reduce((n,l)=>n+(+l.hours||0)*(+l.flow||0),0)))+'</div><section class="panel"><h2>الخامات حسب الوحدة</h2>'+(used.length?used.map(([label,n])=>'<p>'+esc(label+" • "+fmt(n))+'</p>').join(""):'<p>مفيش خامات مسجّلة في التنفيذ خلال الفترة.</p>')+'</section>'+(rows.map(l=>logCard(f,l,false)).join("")||'<p class="empty">لا توجد عمليات في الفترة.</p>');return
- }
- const old=logList(f,true);view.innerHTML='<div class="row"><h1>سجل العمليات</h1>'+button("＋ تسجيل عملية","addLog","primary")+'</div>'+filtersBox(f)+(rows.map(l=>logCard(f,l)).join("")||'<p class="empty">لا توجد عمليات مطابقة.</p>')+(old.length?'<details><summary>الأرشيف ('+old.length+')</summary>'+old.map(l=>logCard(f,l)).join("")+'</details>':"");
-}
-$("editor").addEventListener("submit",e=>{e.preventDefault();try{submit(Object.fromEntries(new FormData(e.currentTarget)));$("modal").close();render();notify("تم الحفظ.")}catch(error){$("error").textContent=error.message||"الحفظ لم يتم."}});
-$("close").addEventListener("click",()=>$("modal").close());
-$("farmPick").addEventListener("change",e=>{try{save(x=>{x.active=e.target.value});setTab("home")}catch(err){notify(err.message);render()}});
-$("nav").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b)setTab(b.dataset.tab)});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-action]");if(!b)return;const id=b.dataset.id;try{switch(b.dataset.action){
- case "addFarm":addFarm();break;case "zone":editZone(id);break;case "addLog":editLog();break;case "editLog":editLog(id);break;case "finish":editLog(id,true);break;case "archive":moveLog(id,true);break;case "unarchive":moveLog(id,false);break;
- case "addMix":mix();break;case "removeMix":b.closest(".material").remove();break;
- case "filter":case "week":{const box=b.closest("section");const inputVals=Object.fromEntries([...box.querySelectorAll("[name]")].map(x=>[x.name,x.value]));if(b.dataset.action==="week"){filters=inputVals;goReport()}else{check(!inputVals.from||!inputVals.to||inputVals.from<=inputVals.to,"تاريخ البداية بعد تاريخ النهاية.");filters=inputVals;render()}break}
- case "clear":filters={zone:"",from:"",to:""};render();break;
- case "csv":csv();break;case "print":window.print();break;case "backup":download("field-notebook-backup-"+day()+".json",JSON.stringify(db),"application/json");break;case "downloadRaw":if(raw!==null)download("field-notebook-recovery.json",raw,"application/json");break;
- case "import":$("import").click();break;
- }}catch(error){notify(error.message||"حصل خطأ، والسجلات لم تتغير.")}});
-$("import").addEventListener("change",async e=>{try{
- const file=e.target.files[0];if(!file)return;check(file.size<=5000000,"الملف كبير جدًا.");const replacement=decode(JSON.parse(await file.text()));
- check(!db.farms.length,"الاستيراد متاح لما الدفتر فاضي، عشان ما يستبدلش أي مزرعة.");
- check(confirm("استيراد المزارع من هذه النسخة الاحتياطية؟"),"تم إلغاء الاستيراد.");
- save(x=>{x.active=replacement.active;x.farms=replacement.farms});setTab("home");notify("تم استرجاع النسخة.")
- }catch(error){notify(error.message||"الاستيراد لم يتم.")}finally{e.target.value=""}});
-load();
-</script></body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#173a31" />
+    <title>دفتر المزرعة | الخدمات والمقاولات</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f5ef;
+        color: #173a31;
+        font:
+          16px/1.65 system-ui,
+          sans-serif;
+      }
+      main,
+      header > div {
+        max-width: 980px;
+        margin: auto;
+        padding: 18px;
+      }
+      header {
+        background: #173a31;
+        color: #fff;
+      }
+      header small {
+        color: #d3e7da;
+      }
+      .row,
+      .actions {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .row {
+        justify-content: space-between;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0 0 8px;
+      }
+      h1 {
+        font-size: clamp(24px, 5vw, 33px);
+      }
+      h2 {
+        font-size: 21px;
+      }
+      .hero {
+        background: #e4ecd9;
+        border-radius: 24px;
+        padding: 24px;
+        margin: 12px 0 16px;
+      }
+      .hero p {
+        max-width: 45ch;
+      }
+      .hero small {
+        font-weight: 700;
+        color: #395a43;
+      }
+      .grid,
+      .pairs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin: 12px 0;
+      }
+      section,
+      article,
+      .metric {
+        min-width: 0;
+      }
+      section.panel,
+      article,
+      .metric,
+      nav {
+        background: #fff;
+        border: 1px solid #d9e3d7;
+        border-radius: 16px;
+        padding: 14px;
+        margin: 10px 0;
+      }
+      nav {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        border: 1px solid #ccd7cb;
+        background: #fff;
+        color: inherit;
+        border-radius: 10px;
+        padding: 9px 11px;
+        min-height: 44px;
+        max-width: 100%;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 700;
+      }
+      button.primary,
+      button.active {
+        background: #216049;
+        color: white;
+        border-color: #216049;
+      }
+      .danger {
+        color: #9d311f;
+      }
+      .muted {
+        color: #45645a;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin: 5px 0;
+      }
+      label input,
+      label select,
+      label textarea {
+        display: block;
+        width: 100%;
+        margin-top: 4px;
+      }
+      textarea {
+        resize: vertical;
+      }
+      .metric strong {
+        display: block;
+        font-size: 24px;
+      }
+      .metric small {
+        color: #45645a;
+      }
+      .badge {
+        border-radius: 99px;
+        background: #e0ebdf;
+        padding: 3px 9px;
+        font-size: 13px;
+      }
+      .badge.plan {
+        background: #f8edc7;
+      }
+      .notice {
+        min-height: 24px;
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .empty {
+        padding: 18px 8px;
+        text-align: center;
+        color: #45645a;
+      }
+      .name {
+        overflow-wrap: anywhere;
+      }
+      .material {
+        display: grid;
+        grid-template-columns: 2fr 1fr 1fr 1fr auto;
+        gap: 6px;
+        margin: 8px 0;
+      }
+      .material input,
+      .material select {
+        min-width: 0;
+        width: 100%;
+        padding: 7px;
+      }
+      .material button {
+        padding: 5px;
+      }
+      dialog {
+        width: min(660px, calc(100% - 18px));
+        max-height: 92dvh;
+        border: 1px solid #ccd7cb;
+        border-radius: 18px;
+        padding: 17px;
+        color: #173a31;
+      }
+      dialog::backdrop {
+        background: #132c25b5;
+      }
+      .error {
+        color: #9d311f;
+        min-height: 22px;
+        margin: 2px 0;
+      }
+      .report {
+        white-space: normal;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+      }
+      @media (max-width: 570px) {
+        main,
+        header > div {
+          padding: 12px;
+        }
+        .hero {
+          padding: 17px;
+        }
+        nav > button {
+          flex: 1 1 34%;
+        }
+        .material {
+          grid-template-columns: 1.7fr 1fr;
+          gap: 5px;
+        }
+        .material button {
+          grid-column: 2;
+        }
+        .cards {
+          gap: 5px;
+        }
+        .metric {
+          padding: 8px;
+        }
+        .metric small {
+          font-size: 12px;
+        }
+      }
+      @media print {
+        header,
+        nav,
+        .noPrint,
+        dialog,
+        .notice {
+          display: none !important;
+        }
+        main {
+          max-width: none;
+          background: white;
+        }
+        article {
+          break-inside: avoid;
+        }
+      }
+      nav > button {
+        flex: 1 1 27%;
+      }
+      #mode {
+        color: #e5efc9;
+      }
+      #estimate {
+        font-weight: 700;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 520px) {
+        nav > button {
+          font-size: 14px;
+          padding: 6px;
+          flex: 1 1 40%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <div>
+          <strong>دفتر المزرعة</strong><br /><small><span id="mode">دفتر محلي • V69</span></small>
+        </div>
+        <label for="farmPick"
+          ><span class="sr">المزرعة</span
+          ><select id="farmPick">
+            <option>لا توجد مزارع</option>
+          </select></label
+        >
+      </div>
+    </header>
+    <main>
+      <nav id="nav" aria-label="التنقل">
+        <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button
+        ><button data-tab="report">التقارير</button><button data-tab="accounts">الحسابات</button
+        ><button data-tab="weather">الطقس</button><button data-tab="settings">المزارع والنسخ</button>
+      </nav>
+      <div class="notice" id="notice" role="status"></div>
+      <div id="view"></div>
+    </main>
+    <dialog id="modal">
+      <div class="row">
+        <h2 id="formTitle"></h2>
+        <button type="button" id="close">إغلاق</button>
+      </div>
+      <form id="editor">
+        <div id="fields"></div>
+        <div class="error" id="error" role="alert"></div>
+        <button class="primary" id="saveBtn">حفظ</button>
+      </form>
+    </dialog>
+    <input type="file" accept=".json,application/json" id="import" hidden />
+    <script>
+      'use strict'
+      const jobs = [
+        ['internal', 'خدمة داخلية'],
+        ['out', 'تسميد أو رش للغير'],
+        ['in', 'مقاول خارجي'],
+      ]
+      const bases = [
+        ['area', 'للفدان'],
+        ['tank', 'للتنك'],
+        ['worker', 'للعامل'],
+        ['fixed', 'إجمالي العملية'],
+      ]
+      const money = (n) => fmt(n / 100) + ' ج.م'
+      const cents = (v) => Math.round(Number(v || 0) * 100)
+      function amount(l) {
+        const a = l.deal
+        if (!a || a.kind === 'internal') return 0
+        const count = { area: l.area, tank: l.tanks, worker: l.crew, fixed: 1 }[a.basis]
+        return Math.round(count * a.rate)
+      }
+      function verifyDeal(l) {
+        const a = l.deal
+        if (!a) return
+        check(
+          ['out', 'in'].includes(a.kind) &&
+            bases.some((b) => b[0] === a.basis) &&
+            typeof a.party === 'string' &&
+            a.party.trim(),
+          'راجع نوع التعاقد واسم الطرف.',
+        )
+        check(a.kind !== 'out' || ['تسميد', 'رش'].includes(l.type), 'الخدمة للغير متاحة للتسميد والرش فقط.')
+        check(
+          Number.isSafeInteger(a.rate) && a.rate > 0 && Number.isSafeInteger(amount(l)) && amount(l) > 0,
+          'راجع السعر وعدد العمال أو التنكات حسب وحدة الحساب.',
+        )
+        check(
+          Number.isSafeInteger(a.paid) && a.paid >= 0 && a.paid <= amount(l),
+          'المدفوع أكبر من قيمة العملية.',
+        )
+        check(l.state === 'done' || !a.paid, 'سجّل السداد بعد التنفيذ.')
+      }
+      function dealFields(l) {
+        const a = l?.deal
+        return (
+          '<section class="panel"><h3>طريقة التنفيذ والحساب</h3>' +
+          select('kind', 'نوع التعاقد', jobs, a?.kind) +
+          '<div id="billing"><div class="pairs">' +
+          input('party', 'اسم العميل أو المقاول', a?.party || l?.contractor, 'text', 'maxlength=150') +
+          select('basis', 'أساس الحساب', bases, a?.basis) +
+          input('price', 'السعر بالجنيه', a ? a.rate / 100 : '', 'number', 'min=.01 step=.01 max=10000000') +
+          input('paid', 'إجمالي المسدد حتى الآن', a?.paid / 100 || '', 'number', 'min=0 step=.01') +
+          '</div><p id="estimate" aria-live="polite"></p></div></section>'
+        )
+      }
+      function preview() {
+        const e = $('editor').elements
+        if (!$('billing')) return
+        const active = e.kind.value !== 'internal'
+        $('billing').hidden = !active
+        for (const n of ['party', 'basis', 'price', 'paid']) e[n].disabled = !active
+        if (!active) return
+        const value = amount({
+          deal: { kind: e.kind.value, basis: e.basis.value, rate: cents(e.price.value) },
+          area: +e.area.value,
+          tanks: +e.tanks.value,
+          crew: +e.crew.value,
+        })
+        $('estimate').textContent =
+          'القيمة ' + money(value) + ' • المتبقي ' + money(value - cents(e.paid.value))
+      }
+      document.getElementById('editor').addEventListener('input', preview)
+      function bill(l) {
+        if (!l.deal) return ''
+        return [
+          l.deal.kind === 'out' ? 'عميل' : 'مقاول',
+          l.deal.party,
+          money(l.deal.rate) + ' ' + bases.find((b) => b[0] === l.deal.basis)[1],
+          l.state === 'done' ? 'القيمة ' : 'التقدير ',
+          money(amount(l)),
+          'المسدد ' + money(l.deal.paid),
+          'الباقي ' + money(amount(l) - l.deal.paid),
+        ].join(' • ')
+      }
+      function accounts(rows) {
+        const parties = new Map(),
+          due = { in: 0, out: 0 }
+        for (const l of rows) {
+          if (!l.deal || l.state !== 'done') continue
+          const { kind, party, paid } = l.deal,
+            k = kind + ':' + party
+          const g = parties.get(k) || { kind, party, paid: 0, total: 0 }
+          g.total += amount(l)
+          g.paid += paid
+          due[kind] += amount(l) - paid
+          parties.set(k, g)
+        }
+        return (
+          '<div class="cards">' +
+          metric('لك عند العملاء', money(due.out)) +
+          metric('عليك للمقاولين', money(due.in)) +
+          '</div>' +
+          [...parties.values()]
+            .map(
+              (g) =>
+                '<article><strong>' +
+                esc((g.kind === 'out' ? 'عميل • ' : 'مقاول • ') + g.party) +
+                '</strong><p>الإجمالي ' +
+                money(g.total) +
+                ' • المسدد ' +
+                money(g.paid) +
+                ' • المتبقي ' +
+                money(g.total - g.paid) +
+                '</p></article>',
+            )
+            .join('')
+        )
+      }
+      const stations = [
+        ['وادي النطرون', 30.4692053, 29.9842785],
+        ['المغرة', 30.2591875, 28.7386875],
+      ]
+      async function weather(i) {
+        const box = $('wx' + i),
+          [n, lat, lon] = stations[i]
+        box.textContent = 'جارٍ التحديث…'
+        try {
+          const url =
+            'https://api.open-meteo.com/v1/forecast?latitude=' +
+            lat +
+            '&longitude=' +
+            lon +
+            '&timezone=Africa%2FCairo&current=temperature_2m,wind_speed_10m&hourly=temperature_2m&past_days=1&forecast_days=1'
+          const res = await fetch(url, { signal: AbortSignal.timeout(15000) })
+          check(res.ok, 'اتصال')
+          const { current, hourly } = await res.json()
+          check([current.temperature_2m, current.wind_speed_10m].every(Number.isFinite), 'طقس')
+          const temps = hourly.temperature_2m.slice(0, 24)
+          const complete =
+            temps.length === 24 &&
+            temps.every(Number.isFinite) &&
+            hourly.time[0].slice(0, 10) !== current.time.slice(0, 10)
+          box.textContent =
+            current.time.replace('T', ' ') +
+            ' • ' +
+            current.temperature_2m +
+            ' °م • الرياح ' +
+            current.wind_speed_10m +
+            ' كم/ساعة' +
+            (complete
+              ? ' • حرارة أمس من ' + Math.min(...temps) + ' إلى ' + Math.max(...temps) + ' °م'
+              : ' • بيانات أمس ناقصة')
+        } catch {
+          box.textContent = 'تعذر جلب قراءة كاملة. راجع الاتصال وحاول مرة أخرى.'
+        }
+      }
+      function climate() {
+        return (
+          chillPanel() +
+          '<h1>متابعة الطقس</h1><p>توقيت القاهرة • Open-Meteo</p>' +
+          stations
+            .map(
+              ([name], i) =>
+                '<section class="panel"><div class="row"><h2>' +
+                name +
+                '</h2>' +
+                button('تحديث', 'weather', '', String(i)) +
+                '</div><p id="wx' +
+                i +
+                '">اضغط تحديث لجلب أحدث قراءة.</p></section>',
+            )
+            .join('') +
+          '<p>درجات الحرارة تقديرات للموقع من النموذج الجوي. لا تدخل في رصيد وحدات البرودة المسجّل.</p>'
+        )
+      }
+      let shared = null
+      function team() {
+        return (
+          '<section class="panel"><h2>دفتر الفريق</h2><p>يتطلب خادم الفريق المجهّز. يظل دفتر هذا الجهاز منفصلاً.</p>' +
+          (shared
+            ? '<p>' +
+              esc(shared.name) +
+              ' • ' +
+              (shared.write ? 'تحرير' : 'قراءة فقط') +
+              ' • إصدار ' +
+              shared.rev +
+              (shared.dirty ? ' • تعديلات لم تُرفع' : '') +
+              '</p><div class="actions">' +
+              (shared.write ? button('رفع تعديلات الفريق', 'push', 'primary') : '') +
+              button('العودة للدفتر المحلي', 'disconnect') +
+              '</div>'
+            : '<label>رمز الحساب<input id="token" type="password" autocomplete="off"></label><div class="actions">' +
+              button('فتح دفتر الفريق', 'connect') +
+              (db.farms.length ? button('نسخ الدفتر المحلي لفريق فارغ', 'seed') : '') +
+              '</div>') +
+          '</section>'
+        )
+      }
+      async function request(token, data) {
+        check(
+          location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname),
+          'استخدم اتصال HTTPS.',
+        )
+        const res = await fetch('/api/notebook', {
+          method: data ? 'PUT' : 'GET',
+          cache: 'no-store',
+          redirect: 'error',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: data && JSON.stringify(data),
+          signal: AbortSignal.timeout(15000),
+        })
+        check(res.status !== 409, 'تغيّر دفتر الفريق. نزّل نسخة من عملك ثم أعد فتح دفتر الفريق للمراجعة.')
+        check(res.status !== 403, 'الحساب لا يملك صلاحية التعديل.')
+        check(res.status !== 401, 'رمز الحساب غير صحيح.')
+        check(
+          res.ok && res.headers.get('content-type')?.includes('application/json'),
+          'خادم الفريق غير متاح. استخدم الدفتر المحلي أو راجع إعدادات الخادم.',
+        )
+        return res.json()
+      }
+      let pending = false
+      async function teamAction(action) {
+        if (pending) return
+        pending = true
+        try {
+          if (action === 'disconnect') {
+            if (shared.dirty && !confirm('الخروج يفقد التعديلات التي لم تُرفع. هل تريد الخروج؟')) return
+            shared = null
+            db = empty()
+            tab = 'home'
+            filters = {}
+            load()
+            return
+          }
+          if (action === 'push') {
+            const result = await request(shared.token, { rev: shared.rev, book: db })
+            shared.rev = result.rev
+            shared.dirty = false
+            render()
+            notify('حُفظت نسخة الفريق.')
+            return
+          }
+          const token = $('token').value.trim()
+          $('token').value = ''
+          check(token, 'أدخل رمز الحساب')
+          const info = await request(token)
+          const book = decode(info.book)
+          if (action === 'seed') {
+            check(info.write && info.rev === 0 && !book.farms.length, 'يتطلب فريقاً فارغاً وصلاحية تحرير.')
+            if (!confirm('رفع جميع مزارع هذا الدفتر إلى حسابات الفريق؟')) return
+            const result = await request(token, { rev: 0, book: db })
+            info.rev = result.rev
+          } else db = book
+          shared = { token, rev: info.rev, name: info.name, write: info.write, dirty: false }
+          setTab('home')
+        } catch (err) {
+          notify(err.message)
+        } finally {
+          pending = false
+        }
+      }
+      window.addEventListener('beforeunload', (e) => {
+        if (shared?.dirty) {
+          e.preventDefault()
+          e.returnValue = ''
+        }
+      })
+      // Richardson and De Melo-Abreu hourly weights, NHESS 19 (2019), supplement S2 and S4.
+      const utah = (t) =>
+        t <= 1.4 ? 0 : t <= 2.4 ? 0.5 : t <= 9.1 ? 1 : t <= 12.4 ? 0.5 : t <= 15.9 ? 0 : t <= 18 ? -0.5 : -1
+      const dma = (t) => (t <= 0 ? 0 : t <= 7.3 ? t / 7.3 : t >= 20.7 ? -0.56 : 1 - (1.56 * (t - 7.3)) / 13.4)
+      const cairo = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date())
+      const shift = (s, n) => new Date(Date.parse(s) + n * 86400000).toISOString().slice(0, 10)
+      function chillDays(hourly, start, end) {
+        const dates = new Map()
+        hourly.time.forEach((stamp, i) => {
+          const d = stamp.slice(0, 10)
+          if (!dates.has(d)) dates.set(d, [])
+          dates.get(d).push([stamp, hourly.temperature_2m[i]])
+        })
+        const rows = []
+        for (let d = start; d <= end; d = shift(d, 1)) {
+          const hours = dates.get(d) || []
+          const ok =
+            hours.length === 24 &&
+            hours.every(
+              ([s, t], i) => s === d + 'T' + String(i).padStart(2, '0') + ':00' && Number.isFinite(t),
+            )
+          const parts = (fn) =>
+            hours.reduce(
+              ([gain, loss], [, t]) => [gain + Math.max(0, fn(t)), loss + Math.max(0, -fn(t))],
+              [0, 0],
+            )
+          rows.push({ d, ok, values: ok ? [parts(dma), parts(utah)] : [] })
+        }
+        return rows
+      }
+      function chillPanel() {
+        const end = shift(cairo(), -1)
+        return (
+          '<section class="panel"><h2>وحدات برودة الزيتون</h2><p>اختر أياماً مكتملة حتى أمس، بحد أقصى ١٢٠ يوماً. الحساب مستقل لكل فترة.</p><div class="pairs">' +
+          input('first', 'البداية', end.slice(0, 7) + '-01', 'date') +
+          input('last', 'النهاية', end, 'date') +
+          '</div>' +
+          button('حساب الموقعين', 'chill', 'primary') +
+          '<div id="results"></div><small>Open-Meteo Historical Forecast • بيانات نموذجية ساعية وليست قياسات محطات. <a href="https://nhess.copernicus.org/articles/19/1087/2019/nhess-19-1087-2019-supplement.pdf">مرجع المعادلات</a></small></section>'
+        )
+      }
+      async function chill() {
+        const start = document.querySelector('[name=first]').value,
+          end = document.querySelector('[name=last]').value
+        const box = $('results')
+        box.replaceChildren()
+        check(
+          validDate(start) && validDate(end) && start <= end && end < cairo() && end <= shift(start, 119),
+          'راجع الفترة واختر أياماً مكتملة فقط.',
+        )
+        box.innerHTML = stations
+          .map(([name]) => '<article><h3>' + name + '</h3><div>جارٍ التحميل…</div></article>')
+          .join('')
+        await Promise.all(
+          stations.map(async ([name, lat, lon], i) => {
+            const out = box.children[i].lastElementChild
+            try {
+              const res = await fetch(
+                'https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=' +
+                  lat +
+                  '&longitude=' +
+                  lon +
+                  '&timezone=Africa%2FCairo&hourly=temperature_2m&start_date=' +
+                  start +
+                  '&end_date=' +
+                  end,
+                { signal: AbortSignal.timeout(20000) },
+              )
+              check(res.ok, 'اتصال')
+              const rows = chillDays((await res.json()).hourly, start, end),
+                complete = rows.filter((x) => x.ok)
+              const print = (v) =>
+                v
+                  .map(
+                    ([g, l], j) =>
+                      '<p><b>' +
+                      (j ? 'Utah' : 'DMA') +
+                      '</b> • مكتسب ' +
+                      fmt(g) +
+                      ' • فاقد ' +
+                      fmt(l) +
+                      ' • صافي ' +
+                      fmt(g - l) +
+                      '</p>',
+                  )
+                  .join('')
+              const totals = [0, 1].map((j) =>
+                complete.reduce(([g, l], r) => [g + r.values[j][0], l + r.values[j][1]], [0, 0]),
+              )
+              out.innerHTML =
+                '<p>' +
+                start +
+                ' — ' +
+                end +
+                ' • ' +
+                complete.length +
+                ' من ' +
+                rows.length +
+                ' يوم مكتمل</p>' +
+                (complete.length === rows.length
+                  ? print(totals)
+                  : '<p>الإجمالي محجوب لوجود ساعات ناقصة أو مكررة.</p>') +
+                '<details><summary>النتائج اليومية</summary>' +
+                rows
+                  .map((r) => '<b>' + r.d + '</b>' + (r.ok ? print(r.values) : '<p>بيانات غير مكتملة</p>'))
+                  .join('') +
+                '</details>'
+            } catch {
+              out.textContent = 'تعذر تحميل الساعات. لم يُحتسب رصيد.'
+            }
+          }),
+        )
+      }
+
+      const KEY = 'FIELD_NOTEBOOK_EMPTY_20261222_V1'
+      const TYPES = [
+        'تسميد',
+        'رش',
+        'ري',
+        'تقليم',
+        'حصاد',
+        'حشائش',
+        'صيانة',
+        'معاينة فنية',
+        'قياس هندسي',
+        'أخرى',
+      ]
+      const UNITS = ['كجم', 'لتر', 'جم', 'مل', 'عبوة']
+      const $ = (x) => document.getElementById(x)
+      const empty = () => ({ schema: 1, active: '', farms: [] })
+      let db = empty(),
+        raw = null,
+        readBlocked = false,
+        tab = 'home',
+        filters = { zone: '', from: '', to: '' },
+        submit = null
+      const esc = (x) =>
+        String(x ?? '').replace(
+          /[&<>"']/g,
+          (a) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[a],
+        )
+      const arr = (x) => Array.isArray(x)
+      const day = (d = new Date()) => new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+      const validDate = (x) =>
+        typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x))
+      const number = (x) => Number.isFinite(+x) && +x > 0 && +x <= 1e9
+      const fmt = (x) => Number(x).toLocaleString('en-US', { maximumFractionDigits: 3 })
+      const check = (ok, msg) => {
+        if (!ok) throw Error(msg)
+      }
+      const title = (x) =>
+        String(x ?? '')
+          .trim()
+          .slice(0, 150)
+      const freshId = () =>
+        globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random().toString(36).slice(2)
+      const farm = () => db.farms.find((f) => f.id === db.active)
+      const button = (label, action, cls = '', id = '') =>
+        '<button type="button" data-action="' +
+        action +
+        '"' +
+        (id ? ' data-id="' + esc(id) + '"' : '') +
+        ' class="' +
+        cls +
+        '">' +
+        esc(label) +
+        '</button>'
+      const metric = (label, n) =>
+        '<div class="metric"><small>' + esc(label) + '</small><strong>' + esc(n) + '</strong></div>'
+      const option = (value, txt, chosen) =>
+        '<option value="' +
+        esc(value) +
+        '"' +
+        (String(value) === String(chosen) ? ' selected' : '') +
+        '>' +
+        esc(txt) +
+        '</option>'
+      const input = (name, label, value = '', type = 'text', attrs = '') =>
+        '<label>' +
+        esc(label) +
+        '<input name="' +
+        name +
+        '" value="' +
+        esc(value) +
+        '" type="' +
+        type +
+        '" ' +
+        attrs +
+        '></label>'
+      const select = (name, label, rows, chosen = '') =>
+        '<label>' +
+        esc(label) +
+        '<select name="' +
+        name +
+        '">' +
+        rows.map((x) => option(x[0], x[1], chosen)).join('') +
+        '</select></label>'
+      function notify(s) {
+        $('notice').textContent = s
+      }
+      function decode(value) {
+        check(
+          value?.schema === 1 && arr(value.farms) && typeof value.active === 'string',
+          'ده مش ملف نسخة احتياطية من دفتر المزرعة الجديد.',
+        )
+        const farmIds = new Set()
+        for (const f of value.farms) {
+          check(
+            typeof f?.id === 'string' &&
+              !farmIds.has(f.id) &&
+              typeof f.name === 'string' &&
+              arr(f.zones) &&
+              arr(f.logs),
+            'ملف المزارع غير صالح.',
+          )
+          farmIds.add(f.id)
+          const zs = new Set()
+          for (const z of f.zones) {
+            check(
+              typeof z?.id === 'string' && !zs.has(z.id) && typeof z.name === 'string' && number(z.area),
+              'بيانات حوشة غير صالحة.',
+            )
+            zs.add(z.id)
+          }
+          const ids = new Set()
+          for (const l of f.logs) {
+            check(
+              typeof l?.id === 'string' &&
+                !ids.has(l.id) &&
+                TYPES.includes(l.type) &&
+                validDate(l.date) &&
+                ['planned', 'done'].includes(l.state) &&
+                (!l.zone || zs.has(l.zone)) &&
+                number(l.area) &&
+                arr(l.materials),
+              'عملية غير صالحة في الملف.',
+            )
+            ids.add(l.id)
+            verifyDeal(l)
+            for (const m of l.materials)
+              check(
+                typeof m?.name === 'string' &&
+                  number(m.rate) &&
+                  number(m.total) &&
+                  UNITS.includes(m.unit) &&
+                  ['total', 'area'].includes(m.basis),
+                'خامة غير صالحة في الملف.',
+              )
+          }
+        }
+        if (!farmIds.has(value.active)) value.active = value.farms[0]?.id ?? ''
+        return value
+      }
+      function save(fn) {
+        check(!readBlocked, 'التخزين الحالي غير قابل للقراءة. نزّل النسخة الأصلية قبل أي تغيير.')
+        check(!pending, 'انتظر اكتمال الاتصال')
+        if (shared) {
+          check(shared.write, 'صلاحية قراءة فقط')
+          const next = structuredClone(db)
+          fn(next)
+          db = decode(next)
+          shared.dirty = true
+          return
+        }
+        const current = localStorage.getItem(KEY)
+        check(current === raw, 'سجل المزرعة اتغير في نافذة أخرى. حدّث الصفحة أولاً.')
+        const next = structuredClone(db)
+        fn(next)
+        const validated = decode(next),
+          serialized = JSON.stringify(validated)
+        localStorage.setItem(KEY, serialized)
+        raw = serialized
+        db = validated
+      }
+      function setTab(to) {
+        if (pending && to !== 'home') return
+        tab = to
+        filters = { zone: '', from: '', to: '' }
+        notify('')
+        render()
+      }
+      function load() {
+        try {
+          raw = localStorage.getItem(KEY)
+          db = raw === null ? empty() : decode(JSON.parse(raw))
+        } catch {
+          readBlocked = true
+          notify('تعذر قراءة البيانات. لم يتم تعديلها. تستطيع تنزيل الملف الأصلي من المزارع والنسخ.')
+          tab = 'settings'
+        }
+        render()
+      }
+      function openEditor(name, body, cb) {
+        check(!pending && (!shared || shared.write), 'التعديل غير متاح أثناء الاتصال أو في وضع القراءة فقط.')
+        $('formTitle').textContent = name
+        $('fields').innerHTML = body
+        $('error').textContent = ''
+        submit = cb
+        $('modal').showModal()
+      }
+      function addFarm() {
+        openEditor(
+          'إضافة مزرعة',
+          input('name', 'اسم المزرعة', '', 'text', 'required maxlength=150') +
+            input('place', 'الموقع (اختياري)', '', 'text', 'maxlength=150'),
+          (v) => {
+            const name = title(v.name)
+            check(name, 'اكتب اسم المزرعة')
+            const id = freshId()
+            save((x) => {
+              x.farms.push({ id, name, place: title(v.place), zones: [], logs: [] })
+              x.active = id
+            })
+            tab = 'home'
+          },
+        )
+      }
+      function editZone(id) {
+        const f = farm()
+        if (!f) return addFarm()
+        const old = f.zones.find((z) => z.id === id)
+        openEditor(
+          old ? 'تعديل الحوشة' : 'إضافة حوشة',
+          input('name', 'اسم الحوشة', old?.name, 'text', 'required maxlength=150') +
+            '<div class="pairs">' +
+            input('area', 'المساحة بالفدان', old?.area, 'number', 'required min=.001 max=1000000 step=.001') +
+            input('trees', 'عدد الأشجار', old?.trees, 'number', 'min=0 max=100000000 step=1') +
+            '</div>' +
+            input('variety', 'الصنف (اختياري)', old?.variety, 'text', 'maxlength=150'),
+          (v) => {
+            const name = title(v.name)
+            check(name && number(v.area), 'اكتب اسم الحوشة ومساحتها')
+            const trees = +v.trees || 0
+            check(Number.isInteger(trees) && trees >= 0, 'راجع عدد الأشجار')
+            const z = { id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety) }
+            save((x) => {
+              const list = x.farms.find((y) => y.id === f.id).zones
+              if (old) list[list.findIndex((y) => y.id === id)] = z
+              else list.push(z)
+            })
+          },
+        )
+      }
+      function mix(m = {}) {
+        const row = document.createElement('div')
+        row.className = 'material'
+        row.innerHTML =
+          '<input aria-label="الخامة" placeholder="اسم الخامة" maxlength="150" required value="' +
+          esc(m.name) +
+          '"><input aria-label="الكمية" type="number" placeholder="الكمية" min=".001" step=".001" required value="' +
+          esc(m.rate) +
+          '"><select aria-label="الوحدة">' +
+          UNITS.map((u) => option(u, u, m.unit)).join('') +
+          '</select><select aria-label="أساس الكمية">' +
+          option('total', 'إجمالي', m.basis) +
+          option('area', 'لكل فدان', m.basis) +
+          '</select>' +
+          button('إزالة', 'removeMix', 'danger')
+        $('mixes')?.append(row)
+      }
+      function calcMaterial(name, rate, unit, basis, area) {
+        const clean = title(name)
+        check(
+          clean && number(rate) && UNITS.includes(unit) && ['area', 'total'].includes(basis),
+          'راجع اسم الخامة والكمية والوحدة.',
+        )
+        const total = Math.round(rate * (basis === 'area' ? area : 1) * 1000) / 1000
+        check(number(total), 'إجمالي الخامة صغير جدًا أو خارج النطاق.')
+        return { name: clean, rate: +rate, unit, basis, total }
+      }
+      function editLog(id, finish = false) {
+        const f = farm()
+        if (!f) return addFarm()
+        const old = f.logs.find((l) => l.id === id)
+        check(!id || (old && !old.archived), 'العملية غير متاحة')
+        const planned = finish && old?.state === 'planned'
+        openEditor(
+          planned ? 'تسجيل التنفيذ الفعلي' : old ? 'تعديل العملية' : 'تسجيل عملية',
+          '<div class="pairs">' +
+            select(
+              'type',
+              'نوع العملية',
+              TYPES.map((t) => [t, t]),
+              old?.type,
+            ) +
+            select(
+              'state',
+              'الحالة',
+              [
+                ['done', 'منفذة'],
+                ['planned', 'مخططة'],
+              ],
+              planned ? 'done' : old?.state,
+            ) +
+            input('date', 'التاريخ', planned ? day() : old?.date || day(), 'date', 'required') +
+            select(
+              'zone',
+              'الحوشة',
+              [['', 'المزرعة بدون تحديد حوشة'], ...f.zones.map((z) => [z.id, z.name])],
+              old?.zone,
+            ) +
+            input(
+              'area',
+              'المساحة المشمولة بالفدان',
+              old?.area,
+              'number',
+              'required min=.001 max=1000000 step=.001',
+            ) +
+            input('contractor', 'اسم المنفذ (اختياري)', old?.contractor, 'text', 'maxlength=150') +
+            input('crew', 'عدد العمال (اختياري)', old?.crew || '', 'number', 'min=1 max=99999 step=1') +
+            '</div>' +
+            '<section class="panel"><h3>الخامات أو جرعات الخلطة</h3><p class="muted">اختر لكل فدان أو إجمالي العملية، وحدد الوحدة لكل خامة.</p><div id="mixes"></div>' +
+            button('＋ خامة', 'addMix') +
+            '</section>' +
+            '<details><summary>تفاصيل الرش والري</summary><div class="pairs">' +
+            input('tank', 'سعة التنك باللتر', old?.tank || '', 'number', 'min=.001 step=.001') +
+            input('tanks', 'عدد التنكات', planned ? '' : old?.tanks || '', 'number', 'min=.001 step=.001') +
+            input(
+              'hours',
+              'عدد ساعات الري',
+              planned ? '' : old?.hours || '',
+              'number',
+              'min=.001 step=.001',
+            ) +
+            input('flow', 'التصرف م³/ساعة', old?.flow || '', 'number', 'min=.001 step=.001') +
+            '</div></details>' +
+            dealFields(old) +
+            '<label>ملاحظات العمل<textarea name="notes" rows="3" maxlength="1800">' +
+            esc(old?.notes || '') +
+            '</textarea></label>',
+          (v) => {
+            const area = +v.area
+            check(number(area) && validDate(v.date), 'راجع المساحة والتاريخ')
+            if (v.state === 'done') check(v.date <= day(), 'اختار «مخططة» لو الموعد لسه مجاش.')
+            if (planned)
+              check(
+                v.state === 'done' && v.type === old.type && v.zone === old.zone && area <= old.area,
+                'التنفيذ لازم لنفس العملية والحوشة وبمساحة لا تزيد عن الخطة.',
+              )
+            const z = f.zones.find((z) => z.id === v.zone)
+            if (z) check(area <= z.area, 'مساحة العملية أكبر من مساحة الحوشة.')
+            const materials = [...$('mixes').children].map((row) => {
+              const [n, q] = row.querySelectorAll('input'),
+                [u, b] = row.querySelectorAll('select')
+              return calcMaterial(n.value, +q.value, u.value, b.value, area)
+            })
+            const optional = (x) =>
+              x === '' ? 0 : (check(number(x), 'راجع الكميات أو الساعات أو العمالة.'), +x)
+            const tank = optional(v.tank),
+              tanks = optional(v.tanks),
+              hours = optional(v.hours),
+              flow = optional(v.flow),
+              crew = optional(v.crew)
+            check(Number.isInteger(crew), 'اكتب عدد العمال كعدد صحيح.')
+            check(Boolean(tank) === Boolean(tanks), 'سجّل سعة التنك وعدد التنكات مع بعض.')
+            check(Boolean(hours) === Boolean(flow), 'سجّل ساعات الري والتصرف مع بعض.')
+            if (old?.deal?.paid)
+              check(
+                v.kind === old.deal.kind && title(v.party) === old.deal.party,
+                'راجع السداد قبل تغيير الطرف.',
+              )
+            const deal =
+              v.kind === 'internal'
+                ? null
+                : {
+                    kind: v.kind,
+                    party: title(v.party),
+                    basis: v.basis,
+                    rate: cents(v.price),
+                    paid: cents(v.paid),
+                  }
+            if (planned && area < old.area && (old.deal || deal))
+              check(
+                old.deal?.basis === 'area' && deal?.basis === 'area',
+                'للتنفيذ الجزئي استخدم سعر الفدان أو قسّم الخطة أولاً.',
+              )
+            const rec = {
+              deal,
+              id: old?.id || freshId(),
+              type: v.type,
+              state: v.state,
+              date: v.date,
+              zone: v.zone,
+              area,
+              materials,
+              tank,
+              tanks,
+              hours,
+              flow,
+              crew,
+              contractor: title(v.contractor),
+              notes: String(v.notes || '')
+                .trim()
+                .slice(0, 1800),
+              archived: false,
+            }
+            save((x) => {
+              const target = x.farms.find((y) => y.id === f.id).logs
+              if (old) target[target.findIndex((l) => l.id === old.id)] = rec
+              else target.push(rec)
+              if (planned && area < old.area) {
+                const remainder = Math.round((old.area - area) * 1000) / 1000
+                const remainingMaterials = old.materials
+                  .map((m) => {
+                    const nextRate =
+                      m.basis === 'area'
+                        ? m.rate
+                        : Math.round(((m.rate * remainder) / old.area) * 1000) / 1000
+                    return nextRate <= 0 ? null : calcMaterial(m.name, nextRate, m.unit, m.basis, remainder)
+                  })
+                  .filter(Boolean)
+                const prop = (v) => Math.round((((+v || 0) * remainder) / old.area) * 1000) / 1000
+                target.push({
+                  ...old,
+                  id: freshId(),
+                  area: remainder,
+                  materials: remainingMaterials,
+                  tanks: prop(old.tanks),
+                  hours: prop(old.hours),
+                })
+              }
+            })
+            tab = 'log'
+          },
+        )
+        preview()
+        for (const m of old?.materials || []) mix(planned && m.basis === 'total' ? { ...m, rate: '' } : m)
+        if (old?.tank || old?.hours) $('fields').querySelector('details').open = true
+        const zone = $('editor').elements.zone
+        zone.addEventListener('change', () => {
+          const z = f.zones.find((z) => z.id === zone.value)
+          if (z) $('editor').elements.area.value = z.area
+          preview()
+        })
+      }
+      function logList(f, archived = false) {
+        return f.logs
+          .filter(
+            (x) =>
+              !!x.archived === archived &&
+              (!filters.kind || (x.deal?.kind || 'internal') === filters.kind) &&
+              (!filters.state || x.state === filters.state) &&
+              (!filters.search ||
+                [x.type, x.deal?.party, x.contractor, x.notes, ...x.materials.map((m) => m.name)]
+                  .join(' ')
+                  .includes(filters.search.trim())) &&
+              (!filters.zone || x.zone === filters.zone) &&
+              (!filters.from || x.date >= filters.from) &&
+              (!filters.to || x.date <= filters.to),
+          )
+          .sort((a, b) => b.date.localeCompare(a.date))
+      }
+      function moveLog(id, archived) {
+        const f = farm()
+        const l = f?.logs.find((l) => l.id === id)
+        if (!l) return
+        if (archived && l.deal?.paid) check(false, 'راجع السداد قبل أرشفة عملية مالية.')
+        if (archived && !confirm('تنقل العملية للأرشيف؟ تقدر ترجعها في أي وقت.')) return
+        save((x) => {
+          x.farms.find((f) => f.id === db.active).logs.find((x) => x.id === id).archived = archived
+        })
+        render()
+        notify(archived ? 'اتنقلت للأرشيف.' : 'اترجعت للسجل.')
+      }
+      function zoneName(f, id) {
+        return f.zones.find((z) => z.id === id)?.name || 'المزرعة'
+      }
+      function details(l) {
+        return [
+          bill(l),
+          fmt(l.area) + ' فدان',
+          l.tank && l.tanks ? fmt(l.tank * l.tanks) + ' لتر رش' : '',
+          l.flow && l.hours ? fmt(l.flow * l.hours) + ' م³ ري' : '',
+          l.contractor ? 'المنفذ • ' + l.contractor : '',
+          l.crew ? fmt(l.crew) + ' عامل' : '',
+          l.notes,
+          ...l.materials.map(
+            (m) =>
+              m.name +
+              ': ' +
+              fmt(m.total) +
+              ' ' +
+              m.unit +
+              (m.basis === 'area' ? ' (' + fmt(m.rate) + ' ' + m.unit + '/فدان)' : ''),
+          ),
+        ]
+          .filter(Boolean)
+          .join(' • ')
+      }
+      function logCard(f, l, controls = true) {
+        return (
+          '<article><div class="row"><strong>' +
+          esc(l.type + ' • ' + zoneName(f, l.zone)) +
+          '</strong><span class="badge ' +
+          (l.state === 'planned' ? 'plan' : '') +
+          '">' +
+          (l.state === 'planned' ? 'مخططة' : 'منفذة') +
+          '</span></div><small class="muted">' +
+          esc(l.date) +
+          '</small><p>' +
+          esc(details(l)) +
+          '</p>' +
+          (controls
+            ? '<div class="actions noPrint">' +
+              (l.archived
+                ? button('استرجاع', 'unarchive', '', l.id)
+                : (l.state === 'planned' ? button('تسجيل التنفيذ', 'finish', 'primary', l.id) : '') +
+                  button('تعديل', 'editLog', '', l.id) +
+                  button('أرشفة', 'archive', 'danger', l.id)) +
+              '</div>'
+            : '') +
+          '</article>'
+        )
+      }
+      function filtersBox(f, weekly = false) {
+        return (
+          '<section class="panel noPrint"><div class="pairs">' +
+          select('zone', 'الحوشة', [['', 'كل الحوش'], ...f.zones.map((z) => [z.id, z.name])], filters.zone) +
+          select('kind', 'طريقة التنفيذ', [['', 'الكل'], ...jobs], filters.kind) +
+          select(
+            'state',
+            'الحالة',
+            [
+              ['', 'الكل'],
+              ['done', 'منفذة'],
+              ['planned', 'مخططة'],
+            ],
+            filters.state,
+          ) +
+          input('search', 'بحث بالاسم أو الخامة', filters.search) +
+          input('from', 'من', filters.from, 'date') +
+          input('to', 'إلى', filters.to, 'date') +
+          '</div><div class="actions">' +
+          button('تطبيق', 'filter', 'primary') +
+          (weekly ? button('آخر ٧ أيام', 'week') : '') +
+          button('إلغاء الفلاتر', 'clear') +
+          '</div></section>'
+        )
+      }
+      function totals(rows) {
+        const m = new Map()
+        for (const r of rows)
+          if (r.state === 'done')
+            for (const a of r.materials) {
+              const k = a.name + ' (' + a.unit + ')'
+              m.set(k, (m.get(k) || 0) + a.total)
+            }
+        return [...m]
+      }
+      function download(name, bytes, type) {
+        const u = URL.createObjectURL(new Blob([bytes], { type })),
+          a = document.createElement('a')
+        a.href = u
+        a.download = name
+        document.body.append(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(u), 30000)
+      }
+      function csv() {
+        const f = farm(),
+          rows = [
+            [
+              'المزرعة',
+              'الحوشة',
+              'التاريخ',
+              'العملية',
+              'الحالة',
+              'المساحة (فدان)',
+              'التفاصيل',
+              'الطرف',
+              'قيمة التنفيذ',
+              'المسدد',
+              'المتبقي',
+            ],
+            ...logList(f)
+              .filter((l) => tab !== 'accounts' || (l.deal && l.state === 'done'))
+              .map((l) => [
+                f.name,
+                zoneName(f, l.zone),
+                l.date,
+                l.type,
+                l.state === 'done' ? 'منفذة' : 'مخططة',
+                l.area,
+                details(l),
+                l.deal?.party,
+                ...(l.deal && l.state === 'done'
+                  ? [amount(l) / 100, l.deal.paid / 100, (amount(l) - l.deal.paid) / 100]
+                  : ['', '', '']),
+              ]),
+          ]
+        const q = (s) =>
+          '"' +
+          (typeof s === 'string' && /^\s*[=+\-@]/.test(s) ? "'" : '') +
+          String(s ?? '').replaceAll('"', '""') +
+          '"'
+        download(
+          'field-notebook-' + day() + '.csv',
+          '\uFEFF' + rows.map((r) => r.map(q).join(',')).join('\r\n'),
+          'text/csv;charset=utf-8',
+        )
+      }
+      function goReport() {
+        const now = new Date(),
+          start = new Date(now)
+        start.setDate(start.getDate() - 6)
+        filters = { ...filters, from: day(start), to: day(now) }
+        render()
+      }
+      function render() {
+        $('mode').textContent = shared
+          ? 'فريق • ' +
+            shared.name +
+            (shared.dirty
+              ? ' • ارفع التعديلات من المزارع والنسخ'
+              : shared.write
+                ? ' • تحرير'
+                : ' • قراءة فقط')
+          : 'دفتر محلي • V69'
+        const f = farm(),
+          view = $('view')
+        $('farmPick').innerHTML = db.farms.length
+          ? db.farms.map((a) => option(a.id, a.name, f?.id)).join('')
+          : '<option>لا توجد مزارع</option>'
+        for (const b of $('nav').querySelectorAll('button')) {
+          b.classList.toggle('active', b.dataset.tab === tab)
+          b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false')
+        }
+        if (readBlocked) {
+          view.innerHTML =
+            '<section class="panel"><h2>التخزين يحتاج مراجعة</h2><p>لم يتم تعديل بياناتك.</p>' +
+            button('تنزيل الملف الأصلي', 'downloadRaw') +
+            '</section>'
+          return
+        }
+        if (tab === 'weather') {
+          view.innerHTML = climate()
+          return
+        }
+        if (!f && tab !== 'settings' && !(shared && !shared.write)) {
+          view.innerHTML =
+            '<section class="hero"><small>بداية من الصفر</small><h1>أول مزرعة تبدأ من هنا.</h1><p>مفيش مزارع أو عمليات مسجّلة. أضف مزرعتك وابدأ جدول الشغل.</p>' +
+            button('＋ إضافة مزرعة', 'addFarm', 'primary') +
+            '</section>'
+          return
+        }
+        if (tab === 'settings' || !f) {
+          view.innerHTML =
+            team() +
+            '<section class="panel"><div class="row"><h2>المزارع والحوش</h2>' +
+            button('＋ مزرعة', 'addFarm', 'primary') +
+            '</div>' +
+            (f
+              ? '<p>' +
+                esc(f.name) +
+                '</p>' +
+                button('＋ حوشة', 'zone', 'primary') +
+                f.zones
+                  .map(
+                    (z) =>
+                      '<article><div class="row"><strong>' +
+                      esc(z.name) +
+                      '</strong>' +
+                      button('تعديل', 'zone', '', z.id) +
+                      '</div>' +
+                      esc(
+                        fmt(z.area) +
+                          ' فدان • ' +
+                          fmt(z.trees) +
+                          ' شجرة' +
+                          (z.variety ? ' • ' + z.variety : ''),
+                      ) +
+                      '</article>',
+                  )
+                  .join('')
+              : '<p class="empty">لا توجد مزارع بعد.</p>') +
+            '</section><section class="panel"><h2>النسخ الاحتياطية</h2><p>الحفظ في هذا المتصفح فقط. نزّل نسخة قبل تغيير الجهاز.</p><div class="actions">' +
+            button('تنزيل JSON', 'backup', 'primary') +
+            button('استيراد JSON', 'import') +
+            '</div></section>'
+          return
+        }
+        if (tab === 'home') {
+          const active = f.logs.filter((l) => !l.archived)
+          view.innerHTML =
+            '<section class="hero"><small>' +
+            esc(f.place || 'مساحة المتابعة الفنية') +
+            '</small><h1 class="name">' +
+            esc(f.name) +
+            '</h1><p>سجّل التنفيذ في الحوشة، وراجع الشغل المتبقي.</p>' +
+            button('＋ تسجيل عملية', 'addLog', 'primary') +
+            ' ' +
+            button('＋ إضافة حوشة', 'zone') +
+            '</section><div class="cards">' +
+            metric('الحوش', f.zones.length) +
+            metric('مخططة', active.filter((l) => l.state === 'planned').length) +
+            metric('منفذة', active.filter((l) => l.state === 'done').length) +
+            '</div><section class="panel"><h2>آخر العمليات</h2>' +
+            (active.length
+              ? [...active]
+                  .sort((a, b) => b.date.localeCompare(a.date))
+                  .slice(0, 4)
+                  .map((l) => logCard(f, l))
+                  .join('')
+              : '<p class="empty">مفيش عمليات مسجّلة.</p>') +
+            '</section>'
+          return
+        }
+        const rows = logList(f)
+        if (tab === 'accounts') {
+          const deals = rows.filter((l) => l.deal && l.state === 'done')
+          view.innerHTML =
+            '<h1>حسابات الخدمات والمقاولات</h1><p>' +
+            esc(f.name) +
+            ' • حسب تاريخ التنفيذ، مع إجمالي السداد الحالي. الأرشيف مستبعد.</p>' +
+            filtersBox(f) +
+            accounts(deals) +
+            button('طباعة / PDF', 'print') +
+            button('تصدير الحسابات', 'csv') +
+            (deals.map((l) => logCard(f, l)).join('') || '<p>لا توجد خدمات منفذة بمقابل في الفترة.</p>')
+          return
+        }
+        if (tab === 'report') {
+          const done = rows.filter((l) => l.state === 'done'),
+            used = totals(rows)
+          view.innerHTML =
+            '<h1>تقرير العمليات</h1><p>' +
+            esc(
+              f.name +
+                ' • ' +
+                (filters.zone ? zoneName(f, filters.zone) : 'كل الحوش') +
+                ' • ' +
+                (filters.from || 'من البداية') +
+                ' إلى ' +
+                (filters.to || 'آخر تسجيل'),
+            ) +
+            '</p>' +
+            filtersBox(f, true) +
+            '<div class="actions noPrint">' +
+            button('تنزيل CSV', 'csv', 'primary') +
+            button('طباعة / PDF', 'print') +
+            '</div><div class="cards">' +
+            metric('منفذة', done.length) +
+            metric('مخططة', rows.length - done.length) +
+            metric('مياه الري م³', fmt(done.reduce((n, l) => n + (+l.hours || 0) * (+l.flow || 0), 0))) +
+            '</div><section class="panel"><h2>الخامات حسب الوحدة</h2>' +
+            (used.length
+              ? used.map(([label, n]) => '<p>' + esc(label + ' • ' + fmt(n)) + '</p>').join('')
+              : '<p>مفيش خامات مسجّلة في التنفيذ خلال الفترة.</p>') +
+            '</section>' +
+            accounts(done) +
+            (rows.map((l) => logCard(f, l, false)).join('') ||
+              '<p class="empty">لا توجد عمليات في الفترة.</p>')
+          return
+        }
+        const old = logList(f, true)
+        view.innerHTML =
+          '<div class="row"><h1>سجل العمليات</h1>' +
+          button('＋ تسجيل عملية', 'addLog', 'primary') +
+          '</div>' +
+          filtersBox(f) +
+          (rows.map((l) => logCard(f, l)).join('') || '<p class="empty">لا توجد عمليات مطابقة.</p>') +
+          (old.length
+            ? '<details><summary>الأرشيف (' +
+              old.length +
+              ')</summary>' +
+              old.map((l) => logCard(f, l)).join('') +
+              '</details>'
+            : '')
+      }
+      $('editor').addEventListener('submit', (e) => {
+        e.preventDefault()
+        try {
+          submit(Object.fromEntries(new FormData(e.currentTarget)))
+          $('modal').close()
+          render()
+          notify(shared ? 'حُفظ مؤقتاً. ارفع التعديلات من المزارع والنسخ.' : 'تم الحفظ.')
+        } catch (error) {
+          $('error').textContent = error.message || 'الحفظ لم يتم.'
+        }
+      })
+      $('close').addEventListener('click', () => $('modal').close())
+      $('farmPick').addEventListener('change', (e) => {
+        try {
+          if (pending) return
+          if (shared) {
+            db.active = e.target.value
+            setTab('home')
+            return
+          }
+          save((x) => {
+            x.active = e.target.value
+          })
+          setTab('home')
+        } catch (err) {
+          notify(err.message)
+          render()
+        }
+      })
+      $('nav').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tab]')
+        if (b) setTab(b.dataset.tab)
+      })
+      document.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-action]')
+        if (!b) return
+        const id = b.dataset.id
+        try {
+          switch (b.dataset.action) {
+            case 'chill':
+              chill().catch((err) => notify(err.message))
+              break
+            case 'connect':
+            case 'disconnect':
+            case 'push':
+            case 'seed':
+              teamAction(b.dataset.action)
+              break
+            case 'weather':
+              weather(+id)
+              break
+            case 'addFarm':
+              addFarm()
+              break
+            case 'zone':
+              editZone(id)
+              break
+            case 'addLog':
+              editLog()
+              break
+            case 'editLog':
+              editLog(id)
+              break
+            case 'finish':
+              editLog(id, true)
+              break
+            case 'archive':
+              moveLog(id, true)
+              break
+            case 'unarchive':
+              moveLog(id, false)
+              break
+            case 'addMix':
+              mix()
+              break
+            case 'removeMix':
+              b.closest('.material').remove()
+              break
+            case 'filter':
+            case 'week': {
+              const box = b.closest('section')
+              const inputVals = Object.fromEntries(
+                [...box.querySelectorAll('[name]')].map((x) => [x.name, x.value]),
+              )
+              if (b.dataset.action === 'week') {
+                filters = inputVals
+                goReport()
+              } else {
+                check(
+                  !inputVals.from || !inputVals.to || inputVals.from <= inputVals.to,
+                  'تاريخ البداية بعد تاريخ النهاية.',
+                )
+                filters = inputVals
+                render()
+              }
+              break
+            }
+            case 'clear':
+              filters = { zone: '', from: '', to: '' }
+              render()
+              break
+            case 'csv':
+              csv()
+              break
+            case 'print':
+              window.print()
+              break
+            case 'backup':
+              download('field-notebook-backup-' + day() + '.json', JSON.stringify(db), 'application/json')
+              break
+            case 'downloadRaw':
+              if (raw !== null) download('field-notebook-recovery.json', raw, 'application/json')
+              break
+            case 'import':
+              $('import').click()
+              break
+          }
+        } catch (error) {
+          notify(error.message || 'حصل خطأ، والسجلات لم تتغير.')
+        }
+      })
+      $('import').addEventListener('change', async (e) => {
+        try {
+          const file = e.target.files[0]
+          if (!file) return
+          check(file.size <= 5000000, 'الملف كبير جدًا.')
+          const replacement = decode(JSON.parse(await file.text()))
+          check(!db.farms.length, 'الاستيراد متاح لما الدفتر فاضي، عشان ما يستبدلش أي مزرعة.')
+          check(confirm('استيراد المزارع من هذه النسخة الاحتياطية؟'), 'تم إلغاء الاستيراد.')
+          save((x) => {
+            x.active = replacement.active
+            x.farms = replacement.farms
+          })
+          setTab('home')
+          notify('تم استرجاع النسخة.')
+        } catch (error) {
+          notify(error.message || 'الاستيراد لم يتم.')
+        } finally {
+          e.target.value = ''
+        }
+      })
+      load()
+    </script>
+  </body>
+</html>
