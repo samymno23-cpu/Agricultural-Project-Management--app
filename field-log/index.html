@@ -292,6 +292,7 @@
       </div>
     </header>
     <main>
+      <div class="panel row noPrint"><a style="display:inline-block;background:#185440;color:white;padding:10px 18px;border-radius:12px;text-decoration:none;font-weight:700" href="https://agro-field-office.gleamingbagel32.chatgpt.site" rel="noreferrer">فتح دفتر الفريق السحابي</a><small>هذه الصفحة للحفظ المحلي فقط على GitHub Pages</small></div>
       <nav id="nav" aria-label="التنقل">
         <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button
         ><button data-tab="report">التقارير</button><button data-tab="accounts">الحسابات</button
@@ -489,6 +490,7 @@
       }
       let shared = null
       function team() {
+        if(location.hostname.endsWith(".github.io")) return '<section class="panel"><h2>دفتر الفريق</h2><p>سجّل الدخول بحسابك المصرح له. بيانات هذا الجهاز لا تنتقل تلقائياً.</p><a style="display:inline-block;background:#185440;color:white;padding:10px 18px;border-radius:12px;text-decoration:none;font-weight:700" href="https://agro-field-office.gleamingbagel32.chatgpt.site" rel="noreferrer">فتح دفتر الفريق السحابي</a></section>'
         return (
           '<section class="panel"><h2>دفتر الفريق</h2><p>يتطلب خادم الفريق المجهّز. يظل دفتر هذا الجهاز منفصلاً.</p>' +
           (shared
