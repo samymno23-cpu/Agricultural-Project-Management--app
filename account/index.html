@@ -312,7 +312,7 @@
       </form>
     </dialog>
     <input type="file" accept=".json,application/json" id="import" hidden />
-    <script crossorigin="anonymous" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script><script>
+    <script type="application/json" id="auth-lib" crossorigin="anonymous" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" data-src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script><script>
       'use strict'
       const jobs = [
         ['internal', 'خدمة داخلية'],
@@ -489,11 +489,47 @@
       }
 let shared=null,pending=false,loading=false
 let identity=null
-const client=window.supabase?.createClient('https://obyrbtrvbkrkdsiadhqn.supabase.co','sb_publishable_aus6lRFPH46W0Xpszc8hYg_nOIJc0Jh',{auth:{flowType:'pkce',storageKey:'agro-private-auth-v1'}})
+let client=null
+const guestKey='AGRO_PRIVATE_GUEST_V1'
+function guest(){
+ shared={local:true,write:true,dirty:false}
+ $('nav').hidden=false
+ $('farmPick').hidden=false
+ $('sync').replaceChildren()
+ try{
+   raw=localStorage.getItem(guestKey)
+   db=raw===null?empty():decode(JSON.parse(raw))
+ }catch{readBlocked=true}
+ render()
+}
+function saveGuest(fn){
+ const next=structuredClone(db)
+ fn(next)
+ const checked=decode(next), serialized=JSON.stringify(checked)
+ check(localStorage.getItem(guestKey)===raw,'الدفتر اتغير في نافذة تانية. حدّث الصفحة قبل الحفظ.')
+ try{localStorage.setItem(guestKey,serialized)}catch{throw Error('الحفظ غير متاح. راجع مساحة الجهاز وصلاحيات المتصفح.')}
+ raw=serialized;db=checked
+}
+async function start(){
+ const params=new URLSearchParams(location.search)
+ let signed=false
+ try{signed=!!localStorage.getItem('agro-private-auth-v1')}catch{}
+ if(params.has('guest'))return guest()
+ if(!signed&&!params.has('login')&&!params.has('code')&&!params.has('recovery'))return guest()
+ $('sync').innerHTML='جارٍ فتح الحساب… '+button('استخدام دفتر الجهاز','guest')
+ await new Promise((ok,no)=>{
+  const lib=$('auth-lib'),script=document.createElement('script')
+  script.crossOrigin='anonymous';script.integrity=lib.integrity;script.src=lib.dataset.src
+  script.onload=ok;script.onerror=no;document.head.append(script)
+ })
+ client=window.supabase?.createClient('https://obyrbtrvbkrkdsiadhqn.supabase.co','sb_publishable_aus6lRFPH46W0Xpszc8hYg_nOIJc0Jh',{auth:{flowType:'pkce',storageKey:'agro-private-auth-v1'}})
+ await boot()
+}
 let loginUser=null,recovering=false
 const logout='<button type="button" data-action="signout">تسجيل الخروج</button>'
 const entryUrl=location.origin+location.pathname
 function team(){
+ if(shared.local)return '<section class="panel"><h2>دفتر الجهاز</h2><p>الحفظ في المتصفح ده فقط. أي شخص يفتح الرابط على نفس المتصفح ممكن يشوف الدفتر. نزّل نسخة قبل مسح بيانات المتصفح أو تغيير الجهاز.</p><p>للنقل إلى حساب سحابي، نزّل نسخة JSON واستوردها في حساب فارغ.</p>'+button('تسجيل الدخول للحفظ السحابي','cloud','primary')+'</section>'
  return '<section class="panel"><h2>'+esc(identity.name)+'</h2><p>'+esc(identity.email)+'</p><p>حفظ تلقائي على حسابك • نسخة '+shared.rev+'</p><div class="actions">'+button('تحديث من الخادم','pull')+button('تعديل بياناتي','profile')+button('تغيير كلمة المرور','newpass')+logout+'</div></section>'
 }
 function authError(e){
@@ -511,6 +547,7 @@ function login(mode='login',message=''){
  (!forgot?input("password",signup||reset?"كلمة المرور (10 أحرف على الأقل)":"كلمة المرور","","password",signup||reset?"required minlength=10 autocomplete=new-password":"required autocomplete=current-password"):'')+
  (signup||reset?input("repeat","تأكيد كلمة المرور","","password","required autocomplete=new-password"):'')+
  '<p role="status" id="feedback">'+esc(message)+'</p><button class="primary">'+title+'</button></form><div class="actions">'+(reset?logout:signup||forgot?button('العودة للدخول','login'):button('إنشاء حساب','signup')+button('نسيت كلمة المرور','forgot'))+'</div><hr><a href="https://agro-field-office.gleamingbagel32.chatgpt.site/" rel="noreferrer">دفتر حساب ChatGPT السابق</a><small>بيانات الحسابين منفصلة. يمكنك استيراد نسخة JSON إلى دفتر فارغ.</small></section>'
+ if(!reset)$('view').querySelector('.entry').insertAdjacentHTML('beforeend',button('متابعة بدون تسجيل','guest'))
  $('join').onsubmit=async e=>{
  e.preventDefault();const form=e.target,v=Object.fromEntries(new FormData(form)),b=form.querySelector("button"),msg=$('feedback')
  if((signup||reset)&&v.password!==v.repeat){msg.textContent='كلمتا المرور مختلفتان.';return}
@@ -535,7 +572,7 @@ async function boot(){
  if(loginUser&&(!session||session.user.id!==loginUser.id)){document.body.replaceChildren();location.replace(entryUrl)}
  })
  const {data:{session}}=await client.auth.getSession()
- if(!session){login();return}
+ if(!session){if(new URLSearchParams(location.search).has('login')||recovering)login();else guest();return}
  const {data:{user},error}=await client.auth.getUser()
  if(error||!user){login('login','أعد تسجيل الدخول.');return}
  loginUser=user
@@ -877,6 +914,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
       function save(fn) {
         check(!readBlocked, 'التخزين الحالي غير قابل للقراءة. نزّل النسخة الأصلية قبل أي تغيير.')
         check(!pending, 'انتظر اكتمال الاتصال')
+        if(shared?.local)return saveGuest(fn)
         check(shared?.write,'صلاحية قراءة فقط')
         check(!shared.dirty,'عالج مشكلة الحفظ أولاً.')
         const next=structuredClone(db)
@@ -1307,7 +1345,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
         render()
       }
       function render() {
-        $('mode').textContent=shared.dirty?'تعديلات غير محفوظة':identity.name+' • '+shared.rev
+        $('mode').textContent=shared.local?'حفظ على هذا الجهاز فقط':shared.dirty?'تعديلات غير محفوظة':identity.name+' • '+shared.rev
         const f = farm(),
           view = $('view')
         $('farmPick').innerHTML = db.farms.length
@@ -1330,9 +1368,9 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
         }
         if (!f && tab !== 'settings' && !(shared && !shared.write)) {
           view.innerHTML =
-            '<section class="hero"><small>بداية من الصفر</small><h1>أول مزرعة تبدأ من هنا.</h1><p>مفيش مزارع أو عمليات مسجّلة. أضف مزرعتك وابدأ جدول الشغل.</p>' +
+            '<section class="hero"><small>بداية من الصفر</small><h1>أول مزرعة تبدأ من هنا.</h1><p>أضف مزرعتك وابدأ تسجيل الشغل اليومي.</p>' +
             button('＋ إضافة مزرعة', 'addFarm', 'primary') +
-            '</section>'
+            '</section>'+(shared.local?'<div class="actions">'+button('تسجيل الدخول للحفظ السحابي','cloud')+'</div>':'')
           return
         }
         if (tab === 'settings' || !f) {
@@ -1465,7 +1503,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
           submit(Object.fromEntries(new FormData(e.currentTarget)))
           $('modal').close()
           render()
-          notify('')
+          notify(shared.local?'تم الحفظ على الجهاز':'')
         } catch (error) {
           $('error').textContent = error.message || 'الحفظ لم يتم.'
         }
@@ -1474,7 +1512,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
       $('farmPick').addEventListener('change', (e) => {
         try {
           if (pending||!shared) return
-          if (shared) {
+          if (!shared.local) {
             db.active = e.target.value
             setTab('home')
             return
@@ -1501,6 +1539,8 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             case 'chill':
               chill().catch((err) => notify(err.message))
               break
+            case 'cloud':location.assign(entryUrl+'?login=1');break
+            case 'guest':location.replace(entryUrl+'?guest=1');break
             case 'login':case 'signup':case 'forgot':login(b.dataset.action);break
             case 'newpass':if(!shared.dirty)login('reset');break
             case 'signout':if(!pending&&(!shared?.dirty||confirm('الخروج يفقد التعديلات غير المحفوظة. متابعة؟')))client.auth.signOut({scope:'local'}).then(({error})=>{if(error)notify('تعذر الخروج');else location.replace(entryUrl)});break
@@ -1601,7 +1641,8 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
           e.target.value = ''
         }
       })
-      boot().catch(()=>notify('تعذر الاتصال بخدمة الحسابات.'))
+      start().catch(()=>{$('sync').innerHTML='تعذر الاتصال بالحسابات. '+button('فتح دفتر الجهاز','guest')})
     </script>
   </body>
 </html>
+
