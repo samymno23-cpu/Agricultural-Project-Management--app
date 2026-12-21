@@ -3,7 +3,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#123e35" />
-  <title>AGRO-AI | إدارة المشروعات الزراعية</title>
+  <title>AGRO-AI V68 | إدارة المشروعات الزراعية</title>
   <style>
     * {
       box-sizing: border-box;
@@ -886,6 +886,39 @@
         'إجمالي الخامات بالكيلو • ' +
         fmt(sum([...$('mixes').querySelectorAll('input')], (a) => round(+a.value * factor)))
     }
+    function saveLegacyRemoval(x, indices) {
+      const selected = new Set(indices)
+      check(selected.size && [...selected].every(i => Number.isInteger(i) && x.logs[i] && !x.logs[i].date),
+        'اختر عمليات قديمة فقط.')
+      x.removedLogBatches ??= []
+      x.removedLogBatches.push(x.logs.flatMap((entry,i) => selected.has(i) ? [{index:i,entry}] : []))
+      x.logs = x.logs.filter((_,i) => !selected.has(i))
+    }
+    function moveSelectedLegacy() {
+      const selected = [...document.querySelectorAll('#body .legacy-pick:checked')].map(el => Number(el.value))
+      if (!selected.length) return notify('علّم على السجلات القديمة أولاً.')
+      if (!confirm('حذف ' + selected.length + ' من السجلات القديمة من العرض مع حفظها للاسترجاع؟ الأرصدة لن تتغير.')) return
+      try {
+        transact(x => saveLegacyRemoval(x,selected))
+        render()
+        notify('تم حذف السجلات المحددة من العرض. الأرصدة كما هي.')
+      } catch (e) { notify(e.message) }
+    }
+    function restoreArchivedBatch(x) {
+      const batch = x.removedLogBatches?.pop()
+      check(Array.isArray(batch) && batch.length && batch.every(({index,entry}) =>
+        Number.isInteger(index) && index >= 0 && entry && typeof entry.t === 'string' && typeof entry.m === 'string'),
+        'لا توجد دفعة صالحة للاسترجاع.')
+      for (const {index,entry} of batch) x.logs.splice(index,0,entry)
+    }
+    function undoLegacyRemoval() {
+      if (!confirm('استرجاع آخر دفعة إلى سجل العمليات بدون تغيير الأرصدة؟')) return
+      try {
+        transact(x => restoreArchivedBatch(x))
+        render()
+        notify('تم استرجاع آخر دفعة.')
+      } catch (e) { notify(e.message) }
+    }
     function removeRow(k, i) {
       if (!confirm('حذف السجل وعكس أثره في الإجماليات؟')) return
       try {
@@ -1053,7 +1086,8 @@
       const overdue = l.plan && l.date < day()
       return `<article><div class="row"><b>${esc(l.t)} • ${esc(l.zone || 'عام')}</b><span class="tag ${l.plan ? 'warn' : ''}">${overdue ? 'متأخر' : l.remainingPlan ? 'متبقي من الخطة' : l.plan ? 'مخطط' : 'منفذ'}</span></div>
  <small>${esc(l.date || l.d)}</small><p>${esc(details(l))}</p>${/^data:image\/(jpeg|png|webp);base64,/.test(l.img) ? '<img alt="صورة ميدانية" loading="lazy" src="' + esc(l.img) + '">' : ''}
- ${page === 7 ? '' : (l.plan ? btn('تسجيل التنفيذ', 'operation(' + i + ',true)', 'primary') : '') + (l.date ? actions('operation', 'logs', i) : btn('ملاحظة', 'operation(' + i + ')'))}</article>`
+ ${page === 7 ? '' : (l.plan ? btn('تسجيل التنفيذ', 'operation(' + i + ',true)', 'primary') : '') + (l.date ? actions('operation', 'logs', i) : btn('ملاحظة', 'operation(' + i + ')') +
+   (page === 1 ? '<label><input type="checkbox" class="legacy-pick" style="display:inline;width:auto;min-height:auto" value="' + i + '"> تحديد السجل القديم للحذف</label>' : ''))}</article>`
     }
     const wage = (l) => l.r * (l.s === 'حضور' ? 1 : l.s === 'نصف يوم' ? 0.5 : 0)
     function ledger(k) {
@@ -1220,7 +1254,11 @@
           h = home()
           break
         case 1:
-          h = heading('عملية', 'operation') + controls() + (records().map(logView).join('') || empty())
+          h = heading('عملية', 'operation') + controls() +
+            '<div class="actions">' +
+            (f.logs.some(l => !l.date) ? btn('حذف السجلات القديمة المحددة', 'moveSelectedLegacy()', 'danger') : '') +
+            (f.removedLogBatches?.length ? btn('استرجاع آخر دفعة محذوفة', 'undoLegacyRemoval()') : '') +
+            '</div>' + (records().map(logView).join('') || empty())
           break
         case 2:
           h =
