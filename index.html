@@ -375,6 +375,7 @@
     'use strict'
     const $ = (id) => document.getElementById(id)
     const key = 'AGRO_AI_PERMANENT_SAMI'
+    const resetArchiveKey = key + '_BEFORE_RESET'
     const tabs = [
       'الرئيسية',
       'العمليات',
@@ -1059,6 +1060,41 @@
     function backup() {
       download('AGRO-' + Date.now() + '.json', JSON.stringify(db), 'application/json')
     }
+    function resetRecords() {
+      if ($('resetConfirm')?.value.trim() !== 'تصفير') return notify('اكتب «تصفير» للتأكيد.')
+      try {
+        check(Object.keys(db.farms).length, 'لا توجد سجلات لتصفيرها.')
+        check(localStorage.getItem(key) === raw, 'تغيّرت البيانات في نافذة أخرى. أعد تحميل الصفحة.')
+        try {
+          localStorage.setItem(resetArchiveKey, raw)
+          check(localStorage.getItem(resetArchiveKey) === raw, 'تعذر التحقق من النسخة الاحتياطية.')
+        } catch {
+          throw Error('تعذر حفظ النسخة الاحتياطية؛ السجلات لم تُمسح.')
+        }
+        transact((_, d) => { d.cur = ''; d.farms = {} })
+        filters = {}
+        render()
+        notify('تم تصفير السجلات. يمكنك استرجاع آخر نسخة من هذا المتصفح.')
+      } catch (e) { notify(e.message) }
+    }
+    function recoverBeforeReset() {
+      try {
+        check(!Object.keys(db.farms).length, 'الاسترجاع المباشر متاح فقط إذا لم تضف سجلات جديدة.')
+        const saved = localStorage.getItem(resetArchiveKey)
+        check(saved, 'لا توجد نسخة قبل التصفير على هذا المتصفح.')
+        const data = validate(JSON.parse(saved))
+        transact((_, d) => { d.cur = data.cur; d.farms = data.farms })
+        render()
+        notify('تم استرجاع سجلات المزارع.')
+      } catch (e) { notify(e.message) }
+    }
+    function downloadBeforeReset() {
+      try {
+        const saved = localStorage.getItem(resetArchiveKey)
+        check(saved, 'لا توجد نسخة قبل التصفير على هذا المتصفح.')
+        download('AGRO-before-reset-' + Date.now() + '.json', saved, 'application/json')
+      } catch (e) { notify(e.message) }
+    }
     async function restore(input) {
       try {
         const data = validate(JSON.parse(await input.files[0].text()))
@@ -1247,7 +1283,13 @@
               .join('') +
             '<section><h3>النسخ الاحتياطي</h3><p>حمّل جميع المزارع قبل تغيير الجهاز أو مسح بيانات المتصفح.</p><div class="actions">' +
             (f ? btn('تنزيل نسخة JSON', 'backup()') : '') +
-            '</div><label>استرجاع نسخة JSON<input type="file" accept=".json" onchange="if(this.files.length)restore(this)"></label></section>'
+            '</div><label>استرجاع نسخة JSON<input type="file" accept=".json" onchange="if(this.files.length)restore(this)"></label></section>' +
+            '<section><h3>تصفير السجلات</h3><p>يُفرّغ كل المزارع وبياناتها في هذه النسخة على هذا المتصفح فقط. لا يمس السجلات المنفصلة على روابط /farm. نزّل نسخة JSON خاصة بك أولاً؛ يحتفظ المتصفح بآخر نسخة قبل التصفير ويمكن تنزيلها هنا.</p>' +
+            (f ? '<label for="resetConfirm">اكتب «تصفير» للتأكيد</label><input id="resetConfirm" autocomplete="off"><div class="actions">' +
+              btn('تصفير كل السجلات', 'resetRecords()', 'danger') + '</div>' : '') +
+            '<div class="actions">' +
+            btn('تنزيل نسخة ما قبل التصفير', 'downloadBeforeReset()') +
+            btn('استرجاع سجلات ما قبل التصفير', 'recoverBeforeReset()') + '</div></section>'
       }
       $('body').innerHTML = h
     }
