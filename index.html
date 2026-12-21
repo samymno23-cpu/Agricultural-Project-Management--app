@@ -1002,18 +1002,35 @@
       return (
         '<section class="filters">' +
         pair(field('from', 'من', filters.from, 'date', ''), field('to', 'إلى', filters.to, 'date', '')) +
-        (page === 1
+        ([1, 7].includes(page)
           ? pair(
               select('t', 'الخدمة', ['الكل', ...types], filters.t),
-              select('zone', 'الحوشة', ['الكل', ...f.zones.map((z) => z.n)], filters.zone),
+              select('zone', 'الحوشة', ['الكل', 'المزرعة بالكامل', ...f.zones.map((z) => z.n)], filters.zone),
             )
           : '') +
         (page !== 7 ? field('q', 'بحث', filters.q, 'search', '') : '') +
         '<div class="actions">' +
         btn('تطبيق', 'filterRows()', 'primary') +
-        btn('مسح', 'go(page)') +
+        btn('مسح الفلاتر', 'go(page)') +
+        (page === 7 ? btn('آخر ٧ أيام', 'reportLastWeek()') : '') +
         '</div></section>'
       )
+    }
+    function reportLastWeek(now = new Date()) {
+      const next = {}
+      document.querySelectorAll('.filters [name]').forEach(el => {
+        next[el.name] = el.value === 'الكل' ? '' : el.value.trim()
+      })
+      const start = new Date(now)
+      start.setDate(start.getDate() - 6)
+      filters = { ...filters, ...next, from: day(start), to: day(now) }
+      render()
+    }
+    function materialsUsed(rows) {
+      const byName = new Map()
+      for (const {l} of rows)
+        if (!l.plan) for (const item of l.items || []) byName.set(item.n, round((byName.get(item.n) || 0) + item.q))
+      return [...byName]
     }
     function filterRows() {
       const next = {}
@@ -1170,8 +1187,10 @@
       const rows = [['المزرعة', 'التاريخ', 'القسم', 'الحالة', 'الحوشة', 'التفاصيل', 'جنيه']]
       for (const { l, date } of records())
         rows.push([f.name, date || l.d, l.t, l.plan ? 'مخطط' : 'منفذ', l.zone, details(l), ''])
-      for (const { l, date } of records('staff')) rows.push([f.name, date, 'عمالة', l.s, '', l.n, wage(l)])
-      for (const { l, date } of records('fin')) rows.push([f.name, date || l.dt, 'مالية', '', '', l.d, l.a])
+      if (!filters.zone && !filters.t) {
+        for (const { l, date } of records('staff')) rows.push([f.name, date, 'عمالة', l.s, '', l.n, wage(l)])
+        for (const { l, date } of records('fin')) rows.push([f.name, date || l.dt, 'مالية', '', '', l.d, l.a])
+      }
       const quote = (x) =>
         '"' +
         (typeof x === 'string' && /^\s*[=+@-]/.test(x) ? "'" : '') +
@@ -1274,6 +1293,7 @@
           h =
             '<h2>تقرير • ' +
             esc(f.name) +
+            (filters.zone ? ' • ' + esc(filters.zone) : '') +
             '</h2>' +
             esc(filters.from || 'البداية') +
             ' — ' +
@@ -1297,10 +1317,11 @@
               'كجم',
             ) +
             '</div><small>كميات الفترة تشمل السجلات الرقمية الجديدة فقط. إجمالي المحصول التاريخي في الرئيسية.</small>' +
-            '<h2>المالية</h2>' +
-            ledger('fin') +
-            '<h2>العمالة</h2>' +
-            ledger('staff') +
+            '<h2>الخامات المصروفة في التنفيذ</h2>' +
+            (materialsUsed(rows).map(([n,q]) => '<article>' + esc(n) + ' • ' + fmt(q) + ' كجم</article>').join('') ||
+              empty('لا توجد كميات خامات مسجلة للعمليات المنفذة في الفترة.')) +
+            (filters.zone || filters.t ? '<small>المالية والعمالة للمزرعة كلها، لذلك لا تظهر في تقرير حوشة أو خدمة محددة.</small>' :
+              '<h2>المالية</h2>' + ledger('fin') + '<h2>العمالة</h2>' + ledger('staff')) +
             '<h2>العمليات</h2>' +
             rows.map(logView).join('')
           break
