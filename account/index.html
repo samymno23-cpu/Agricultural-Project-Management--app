@@ -276,14 +276,32 @@
         }
       }
     select{appearance:none;padding-left:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%236e9d85' stroke-width='2' d='M3 6l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:16px;background-position:9px center}#sync:not(:empty){padding:14px;background:#fef4ce;border-radius:14px;margin:8px auto} [hidden]{display:none!important} .entry{max-width:480px;margin:24px auto;padding:24px}.entry h1{font-size:26px}.entry small{display:block;color:#466758}.entry .primary{width:100%}.entry a{color:#105d49}.entry hr{border:0;border-top:1px solid #d8e2db;margin:22px 0}#feedback{color:#92461c}.entry input{font-size:16px} </style>
-  </head>
+  <link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg">
+<style>
+body{background:#f2f6f1;overflow-wrap:anywhere}header .row{gap:6px}header .row>div{flex:1}header label{max-width:42%}header button{padding:6px 9px;background:#265747;border:1px solid #628073;color:white}
+nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav button{border:0;font-size:14px;padding:5px 4px;background:transparent}
+.hero{background:linear-gradient(115deg,#276550,#113d32);position:relative;isolation:isolate;overflow:hidden;color:white}
+.hero:after{content:"";position:absolute;bottom:0;left:0;background:url(./icon.svg) left bottom/contain no-repeat;width:38%;height:95%;opacity:.28;z-index:-1}
+.hero .primary{background:#dded98;color:#183f30}.hero button{color:#134133}.hero small{color:#e2efb5}.hero h1{max-width:80%}
+.balances{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.cards .metric{margin:0}.metric strong{font-size:clamp(16px,3.1vw,24px)}.warn{border-right:4px solid #d89728!important}.row+.row{margin-top:10px}
+@media(max-width:700px){nav{grid-template-columns:repeat(3,minmax(0,1fr))}nav button{font-size:14px}header .row>div small{font-size:11px}header .row>div strong{font-size:15px}.metric strong{font-size:16px}.pairs{gap:8px}.pairs label{min-width:0}}
+@media screen{
+.night{color-scheme:dark}.night body,.night button,.night dialog,.night input,.night textarea,.night select,.night .metric,.night section.panel,.night article,.night nav,.night .entry,.night details{background:#19362e;color:#f0f6ed;border-color:#406657}
+.night body{background:#0b211c}.night .muted,.night small,.night a,.night .danger,.night #error,.night #estimate{color:#d4e8a2}
+.night button.active,.night button.primary{background:#cde895;color:#11302a}.night .badge,.night #sync{color:#123e30}
+}
+#farmPick{color:#173a31;background-color:white}.notice:empty{display:none}.night #farmPick{color:white;background-color:#19362e}@media print{nav,#theme{display:none!important}}
+</style>
+</head>
   <body>
     <header>
       <div class="row">
         <div>
-          <strong>دفتر المزرعة</strong><br /><small><span id="mode">دفتر المزرعة</span></small>
+          <strong>AGRO·AI <small>70</small></strong><br /><small><span id="mode">دفتر المزرعة</span></small>
         </div>
-        <label for="farmPick"
+        <button id="theme" data-action="theme">ليلي</button><label for="farmPick"
           ><span class="sr">المزرعة</span
           ><select id="farmPick">
             <option>لا توجد مزارع</option>
@@ -293,9 +311,7 @@
     </header>
     <main>
       <div id="sync" role="status" class="noPrint">جارٍ فتح دفترك…</div><nav hidden id="nav" aria-label="التنقل">
-        <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button
-        ><button data-tab="report">التقارير</button><button data-tab="accounts">الحسابات</button
-        ><button data-tab="weather">الطقس</button><button data-tab="settings">المزارع والنسخ</button>
+        <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button><button data-tab="report">التقارير</button><button data-tab="zones">الحوش</button><button data-tab="stock">المخزن</button><button data-tab="workers">العمالة</button><button data-tab="cash">الخزينة</button><button data-tab="accounts">المقاولات</button><button data-tab="tools">المعدات</button><button data-tab="season">الموسم</button><button data-tab="weather">الطقس</button><button data-tab="settings">المزارع والنسخ</button>
       </nav>
       <div class="notice" id="notice" role="status"></div>
       <div id="view"></div>
@@ -779,7 +795,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
         'ري',
         'تقليم',
         'حصاد',
-        'حشائش',
+        'مكافحة','خف','عزيق','تحليل تربة','تحليل مياه','تحليل أوراق','تسميد عضوي','شبكات ري','صيانة طلمبة','حشائش',
         'صيانة',
         'معاينة فنية',
         'قياس هندسي',
@@ -858,6 +874,222 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
       function notify(s) {
         $('notice').textContent = s
       }
+// Ledger values are cents. Stock is calculated in thousandths from source records.
+const areas={stock:'المخزن',workers:'العمالة',cash:'الخزينة',tools:'المعدات'}
+const names=xs=>xs.map(x=>[x,x])
+const sumBy=(xs,fn)=>xs.reduce((s,x)=>s+fn(x),0)
+const completed=f=>f.logs.filter(l=>!l.archived&&l.state==='done')
+const grams=x=>Math.round(x*1000)
+const due=w=>Math.round(w.rate*w.days)+w.bonus-w.deduction
+const cashValue=r=>r.kind==='وارد'?r.value:-r.value
+const itemLabel=(n,u)=>n+' ('+u+')'
+const rateInput=(n,l,v,req=false)=>input(n,l,v==null?'':v/100,'number',(req?'required min=0.01':'min=0')+' step=.01 max=999999999')
+function inventory(f){
+ const m=new Map()
+ function add(n,u,q,limit){
+  const k=itemLabel(n,u),r=m.get(k)||{n,u,count:0,limit:0}
+  r.count+=q
+  if(limit!=null)r.limit=limit
+  m.set(k,r)
+ }
+ for(const a of f.stock)add(a.name,a.unit,(a.kind==='توريد'?1:-1)*grams(a.qty),a.limit)
+ for(const l of completed(f))if(l.issue)for(const a of l.materials)add(a.name,a.unit,-grams(a.total))
+ return [...m.values()]
+}
+function validateOffice(f){
+ for(const key in areas){
+  f[key]??=[]
+  const ids=new Set()
+  check(arr(f[key]),'بيانات غير صالحة')
+  for(const a of f[key]){
+   check(typeof a.id==='string'&&a.id&&!ids.has(a.id)&&typeof a.name==='string'&&a.name.trim()&&validDate(a.date),'راجع بيانات السجل')
+   ids.add(a.id)
+   const cash=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e11
+   if(key==='workers')check([0,.5,1].includes(a.days)&&[a.rate,a.paid,a.bonus,a.deduction].every(cash)&&a.paid<=due(a),'المسدد أو الخصومات أكبر من المستحق')
+   if(key==='stock')check(['توريد','صرف يدوي'].includes(a.kind)&&number(a.qty)&&UNITS.includes(a.unit)&&(a.limit==null||Number.isFinite(a.limit)&&a.limit>=0),'راجع كمية المخزون والوحدة')
+   if(key==='cash')check(['وارد','منصرف'].includes(a.kind)&&cash(a.value)&&a.value>0,'راجع مبلغ الحركة')
+   if(key==='tools')check(Number.isInteger(a.qty)&&a.qty>=0,'راجع عدد المعدات')
+  }
+ }
+ for(const l of f.logs)if(l.harvest)check(l.type==='حصاد'&&number(l.harvest)&&Number.isFinite(l.loss)&&l.loss>=0&&l.loss<=l.harvest,'راجع وزن الحصاد والفاقد')
+ for(const a of inventory(f))check(a.count>=0,'رصيد غير كافٍ • '+a.n+' • العجز '+fmt(-a.count/1000)+' '+a.u)
+}
+function officeEditor(k,id){
+ const f=farm(),a=f[k].find(r=>r.id===id)||{}
+ const label={stock:'الصنف',cash:'البيان',workers:'اسم العامل',tools:'المعدة'}[k]
+ const list=[...new Set(f[k].map(r=>r.name))]
+ let body=input('name',label,a.name,'text','required maxlength=120 list="known"')+'<datalist id="known">'+list.map(n=>option(n,n)).join('')+'</datalist>'+
+ input('date','التاريخ',a.date||day(),'date','required max="'+day()+'"')
+ if(k==='stock')body+='<div class="pairs">'+select('kind','حركة',names(['توريد','صرف يدوي']),a.kind)+select('unit','الوحدة',names(UNITS),a.unit)+input('qty','الكمية',a.qty,'number','min=.001 required step=.001 max=100000000')+input('limit','حد التنبيه',a.limit,'number','min=0 step=.001')+'</div>'+input('expiry','الصلاحية (اختياري)',a.expiry,'date')+'<small>سجّل المدفوع للمورد في الخزينة. الصرف الآلي لا يحتاج حركة يدوية.</small>'
+ if(k==='workers')body+='<div class="pairs">'+select('days','الحضور',[['1','يوم كامل'],['0.5','نصف يوم'],['0','غياب']],a.days)+rateInput('rate','اليومية بالجنيه',a.rate)+rateInput('bonus','حافز',a.bonus)+rateInput('deduction','خصم',a.deduction)+rateInput('paid','المسدد للعامل',a.paid)+'</div><p id="netPay"></p><small>المسدد يخصم تلقائيًا من الخزينة.</small>'
+ if(k==='cash')body+='<div class="pairs">'+select('kind','الحركة',names(['وارد','منصرف']),a.kind)+rateInput('value','المبلغ بالجنيه',a.value,true)+'</div>'+select('category','التصنيف',names(['أخرى','مبيعات','مشتريات','وقود','صيانة','عهدة','سلفة','إشراف']),a.category)+input('party','اسم الطرف أو رقم الفاتورة',a.party,'text','maxlength=120')
+ if(k==='tools')body+=input('qty','الرصيد الكلي',a.qty,'number','min=0 required step=1')+select('status','الحالة',names(['تعمل','تحتاج صيانة','متوقفة']),a.status)+input('next','الصيانة المقبلة',a.next,'date')
+ body+=input('note','ملاحظة',a.note,'text','maxlength=300')
+ openEditor(areas[k],body,v=>{
+  const name=title(v.name)
+  check(name,'أدخل '+label)
+  let row={id:id||freshId(),name,date:v.date,note:title(v.note)}
+  if(k==='workers'){
+   check(!f.workers.some(w=>w.id!==id&&w.name===name&&w.date===v.date),'الحضور مسجل للعامل في اليوم ده. عدّل اليومية الموجودة.')
+   check(!+v.days||v.rate!=='','اكتب أجر اليوم')
+   Object.assign(row,{days:+v.days,rate:cents(v.rate),paid:cents(v.paid),bonus:cents(v.bonus),deduction:cents(v.deduction)})
+  }
+  if(k==='stock')Object.assign(row,{kind:v.kind,qty:+v.qty,limit:v.limit===''?null:+v.limit,unit:v.unit,expiry:v.expiry})
+  if(k==='cash')Object.assign(row,{kind:v.kind,value:cents(v.value),category:v.category,party:title(v.party)})
+  if(k==='tools'){
+   check(!f.tools.some(t=>t.name===name&&t.id!==id),'المعدة موجودة. عدّل الرصيد الحالي.')
+   Object.assign(row,{qty:+v.qty,status:v.status,next:v.next})
+  }
+  save(x=>{
+   const items=x.farms.find(y=>y.id===f.id)[k]
+   if(id)items[items.findIndex(r=>r.id===id)]=row
+   else items.push(row)
+  })
+  filters={}
+ })
+ if(k==='workers'){
+  const update=()=>{
+   const v=Object.fromEntries(new FormData($('editor')))
+   $('netPay').textContent='المتبقي للعامل • '+money(Math.round(cents(v.rate)*Number(v.days))+cents(v.bonus)-cents(v.deduction)-cents(v.paid))
+  }
+  $('netPay').parentElement.addEventListener('input',update,{signal:editorSession.signal});update()
+ }
+}
+function cashRows(f){
+ const list=f.cash.map(r=>({...r,amount:cashValue(r)}))
+ for(const w of f.workers)if(w.paid)list.push({date:w.date,name:w.name,category:'سداد عمالة',amount:-w.paid,auto:true})
+ for(const l of completed(f))if(l.deal?.paid)list.push({date:l.date,name:l.deal.party,category:l.type,amount:(l.deal.kind==='out'?1:-1)*l.deal.paid,auto:true})
+ return list
+}
+const period=(a)=> (!filters.from||a.date>=filters.from)&&(!filters.to||a.date<=filters.to)
+function cashCards(rows){
+ return '<div class="cards">'+metric('وارد',money(sumBy(rows,a=>Math.max(0,a.amount))))+metric('منصرف',money(sumBy(rows,a=>Math.max(0,-a.amount))))+metric('الصافي',money(sumBy(rows,a=>a.amount)))+'</div>'
+}
+function describe(k,a){
+ if(k==='workers')return [a.days===1?'حضور':a.days?'نصف يوم':'غياب','المستحق '+money(due(a)),'المدفوع '+money(a.paid),'الباقي '+money(due(a)-a.paid)]
+ if(k==='cash')return [a.category,a.party,money(a.amount),a.auto?'تلقائي • التعديل من السجل الأصلي':'']
+ if(k==='tools')return [a.qty+' قطعة',a.status,a.next&&'صيانة '+a.next]
+ return [a.kind,fmt(a.qty)+' '+a.unit,a.expiry&&'الصلاحية '+a.expiry]
+}
+function officeRows(k){
+ const f=farm()
+ const xs=k==='cash'?cashRows(f):[...f[k]]
+ if(k==='stock')for(const l of completed(f))if(l.issue)for(const a of l.materials)xs.push({name:a.name,unit:a.unit,qty:a.total,kind:'صرف • '+l.type,date:l.date,auto:true,note:zoneName(f,l.zone)})
+ return xs.filter(a=>period(a)&&(!filters.search||[a.name,a.note,...describe(k,a)].join(' ').includes(filters.search))).sort((a,b)=>b.date.localeCompare(a.date))
+}
+function exportOffice(){
+ const rows=[['المزرعة','التاريخ','القسم','الاسم أو البيان','التفاصيل','ملاحظات','الحركة بالجنيه','مستحق العامل','المسدد للعامل','الكمية','الوحدة']]
+ for(const a of officeRows(tab))rows.push([farm().name,a.date,areas[tab],a.name,describe(tab,a).filter(Boolean).join(' • '),a.note,a.amount,tab==='workers'?due(a)/100:'',tab==='workers'?a.paid/100:'',a.qty,a.unit])
+ for(const r of rows.slice(1))if(typeof r[6]==='number')r[6]/=100
+ const cell=v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v??'').replaceAll('"','""')+'"'
+ download('AGRO-'+tab+'-'+day()+'.csv','\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8')
+}
+function officePage(k,f){
+ const rows=officeRows(k)
+ let h='<div class="row"><h1>'+areas[k]+'</h1>'+button('＋ '+({cash:'حركة',stock:'حركة',workers:'يومية',tools:'معدة'})[k],'entry','primary')+'</div><p>'+esc(f.name)+'</p>'
+ if(k==='stock')h+=supplyPlan(f)+'<h2>الأرصدة الحالية</h2><div class="balances">'+inventory(f).map(a=>'<article><b>'+esc(a.n)+'</b><h2>'+fmt(a.count/1000)+' '+esc(a.u)+'</h2><small>'+ (a.count<=grams(a.limit)?'⚠ عند حد التنبيه أو أقل':'حد التنبيه '+fmt(a.limit))+'</small></article>').join('')+'</div><h2>حركة المخزن</h2>'
+ if(k==='cash')h+='<p class="muted">تشمل المدفوع للعامل والمسدد في المقاولات تلقائيًا بتاريخ العملية. سجّل كل مبلغ مرة واحدة.</p>'
+ h+='<section class="panel noPrint"><div class="pairs">'+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+'</div>'+input('search','بحث',filters.search,'search')+'<div class="actions">'+button('تطبيق','filter','primary')+button('مسح','clear')+button('CSV','officeCSV')+button('طباعة','print')+'</div></section>'
+ if(k==='cash')h+=cashCards(rows)
+ if(k==='workers'){
+  const group=new Map()
+  for(const a of rows){
+   const g=group.get(a.name)||{d:0,total:0,paid:0}
+   g.d+=a.days;g.total+=due(a);g.paid+=a.paid;group.set(a.name,g)
+  }
+  h+='<div class="cards">'+metric('مستحقات',money(sumBy(rows,due)))+metric('مسدد',money(sumBy(rows,a=>a.paid)))+metric('متبقي',money(sumBy(rows,a=>due(a)-a.paid)))+'</div>'+[...group].map(([n,g])=>'<p>'+esc(n)+' • '+g.d+' يوم • باقي '+money(g.total-g.paid)+'</p>').join('')
+ }
+ return h+(rows.map(a=>'<article><div class="row"><strong>'+esc(a.name)+'</strong><small>'+esc(a.date)+'</small></div><p>'+esc([...describe(k,a),a.note].filter(Boolean).join(' • '))+'</p>'+(a.auto?'':'<div class="actions noPrint">'+button('تعديل','entry','',a.id)+button('حذف','removeEntry','danger',a.id)+'</div>')+'</article>').join('')||'<p class="empty">لا توجد سجلات في الفترة المختارة.</p>')
+}
+function harvestPanel(rows){
+ const gross=sumBy(rows,l=>l.harvest||0),loss=sumBy(rows,l=>l.loss||0)
+ return '<div class="cards">'+metric('الحصاد كجم',fmt(gross))+metric('الفاقد كجم',fmt(loss))+metric('الصافي كجم',fmt(gross-loss))+'</div>'
+}
+function dashboard(f){
+ const late=f.logs.filter(l=>!l.archived&&l.state==='planned').sort((a,b)=>a.date.localeCompare(b.date))
+ const alerts=inventory(f).filter(a=>a.count<=grams(a.limit)).map(a=>'مخزون منخفض • '+itemLabel(a.n,a.u))
+ for(const t of f.tools)if(t.status!=='تعمل'||t.next&&t.next<=day())alerts.push('راجع المعدة • '+t.name)
+ for(const a of f.stock)if(a.expiry&&a.expiry<=shift(day(),30)&&a.kind==='توريد')alerts.push('راجع صلاحية توريد '+a.name+' • '+a.expiry)
+ return '<div class="cards">'+metric('المساحة بالفدان',fmt(sumBy(f.zones,z=>+z.area)))+metric('الأشجار',fmt(sumBy(f.zones,z=>+z.trees||0)))+metric('رصيد الخزينة',money(sumBy(cashRows(f),a=>a.amount)))+'</div>'+
+ (alerts.length?'<section class="panel warn"><b>تنبيهات المزرعة</b>'+alerts.map(a=>'<p>'+esc(a)+'</p>').join('')+'</section>':'')+
+ (late.length?'<section class="panel"><h2>أقرب الأعمال</h2>'+late.slice(0,3).map(l=>'<div class="row"><span>'+esc(l.type+' • '+zoneName(f,l.zone))+'<br><small>'+esc(l.date)+(l.date<day()?' • متأخر':'')+'</small></span>'+button('تنفيذ','finish','',l.id)+'</div>').join('')+'</section>':'')+
+ harvestPanel(completed(f))
+}
+function shareSummary(){
+ const f=farm(),rows=logList(f)
+ const text=[f.name,[filters.from,filters.to].filter(Boolean).join(' — '),...rows.map(l=>[l.date,l.type,zoneName(f,l.zone),l.state==='done'?'منفذة':'مخططة',fmt(l.area)+' فدان',...l.materials.map(a=>a.name+' '+fmt(a.total)+' '+a.unit)].join(' • '))].filter(Boolean).join('\n')
+ check(text.length<1800,'حدد فترة أقصر لمشاركة التقرير.')
+ if(confirm('فتح واتساب بمعاينة العمليات والخامات دون الحسابات؟ اختر المستلم بنفسك.'))window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener,noreferrer')
+}
+function readBackup(source){
+ if(source?.schema===1)return decode(source)
+ check(source?.farms&&!arr(source.farms)&&typeof source.cur==='string','ملف غير متوافق')
+ const data=empty()
+ for(const a of Object.values(source.farms)){
+  check(typeof a.name==='string'&&arr(a.logs)&&typeof a.stock==='object','ملف غير متوافق')
+  const id=freshId()
+  // Keep V68 balances separate. They already include the historical movements.
+  const f={id,name:a.name,place:title(a.place),logs:[],zones:[],history:a,stock:[],cash:[],workers:[],tools:[]}
+  for(const z of a.zones||[])if(number(z.area))f.zones.push({id:freshId(),name:title(z.n),area:+z.area,trees:+z.t||0,variety:title(z.ty)})
+  for(const [name,qty] of Object.entries(a.stock))if(qty>0)f.stock.push({id:freshId(),name,qty,unit:'كجم',kind:'توريد',date:day(),limit:a.limits?.[name]||0,note:'رصيد افتتاحي V68'})
+  const cash=Math.round(sumBy(a.fin||[],x=>Number(x.a))*100)
+  if(cash)f.cash.push({name:'رصيد افتتاحي V68',date:day(),kind:cash>0?'وارد':'منصرف',value:Math.abs(cash),id:freshId()})
+  for(const [name,qty] of Object.entries(a.tools||{}))f.tools.push({name,qty,id:freshId(),status:'تعمل',date:day(),note:'رصيد افتتاحي V68'})
+  data.farms.push(f)
+ }
+ return decode(data)
+}
+function historyBox(f){
+ if(!f?.history)return ''
+ const h=f.history
+ return '<details class="panel"><summary>أرشيف V68 • '+h.logs.length+' عملية</summary><p>سجلات للقراءة فقط. نُقلت أرصدة الخزينة والمعدات والأصناف الموجبة كأرصدة افتتاحية، والحوش ذات المساحة المعروفة. تفاصيل العمالة والحصاد والأرصدة السالبة في الأرشيف.</p><p>حصاد سابق '+fmt(h.kg||0)+' كجم</p>'+
+ h.logs.map(l=>'<article>'+esc([l.date||l.d,l.t,l.zone,l.m,l.note,l.plan?'مخطط':'منفذ'].filter(Boolean).join(' • '))+'</article>').join('')+
+ (h.staff||[]).map(w=>'<p>'+esc([w.n,w.s,w.r,w.date||w.d].join(' • '))+'</p>').join('')+
+ Object.entries(h.stock||{}).map(([k,q])=>'<p>'+esc(k)+' • '+fmt(q)+' كجم</p>').join('')+button('تنزيل السجل الأصلي','history')+'</details>'
+}
+function supplyPlan(f){
+ const needs=new Map(),available=new Map(inventory(f).map(x=>[itemLabel(x.n,x.u),x.count]))
+ for(const l of f.logs)if(!l.archived&&l.state==='planned'&&l.issue)for(const m of l.materials){
+  const k=itemLabel(m.name,m.unit)
+  needs.set(k,(needs.get(k)||0)+grams(m.total))
+ }
+ return needs.size?'<section class="panel"><h2>احتياجات الخطة غير المنفذة</h2>'+[...needs].map(([k,q])=>'<p>'+esc(k)+' • المطلوب '+fmt(q/1000)+' • العجز '+fmt(Math.max(0,q-(available.get(k)||0))/1000)+'</p>').join('')+'</section>':''
+}
+function zoneView(f){
+ return '<div class="row"><h1>الحوش</h1>'+button('＋ حوشة','zone','primary')+'</div>'+f.zones.map(z=>{
+ const logs=f.logs.filter(l=>!l.archived&&l.zone===z.id)
+ const tasks=logs.filter(l=>l.state==='planned')
+ const late=tasks.some(l=>l.date<day())
+ const done=logs.filter(l=>l.state==='done').sort((a,b)=>b.date.localeCompare(a.date))
+ const net=sumBy(done,l=>l.harvest?l.harvest-l.loss:0)
+ return '<article><div class="row"><h2>'+esc(z.name)+'</h2><span class="badge '+(tasks.length?'plan':'')+'">'+(late?'متأخر':tasks.length?'مخطط':done.length?'منفذ':'لم يبدأ')+'</span></div><p>'+esc(z.variety)+' • '+fmt(z.area)+' فدان • '+fmt(z.trees||0)+' شجرة'+(z.year?' • زراعة '+esc(z.year):'')+'</p><p>آخر تنفيذ • '+(done.length?esc(done[0].type+' • '+done[0].date):'—')+'</p><p>صافي الحصاد '+fmt(net)+' كجم • '+fmt(net/z.area)+' كجم للفدان</p><div class="actions">'+button('تعديل','zone','',z.id)+button('السجل','zoneLog','',z.id)+(z.lat!=null&&z.lng!=null?'<a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+Number(z.lat)+','+Number(z.lng)+'">فتح الموقع</a>':'')+'</div></article>'
+ }).join('')
+}
+let editorSession
+function theme(){
+ const dark=document.documentElement.classList.toggle('night')
+ $('theme').textContent=dark?'نهاري':'ليلي'
+ try{localStorage.setItem('agroTheme',dark?'night':'day')}catch{}
+}
+try{if(localStorage.getItem('agroTheme')==='night')theme()}catch{}
+if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+function season(f){
+ const rows=completed(f).filter(period), cash=cashRows(f).filter(period)
+ const total=sumBy(rows,l=>(l.harvest||0)-(l.loss||0))
+ const area=sumBy(f.zones,z=>Number(z.area)||0)
+ const spent=sumBy(cash,a=>Math.max(0,-a.amount))
+ let html='<h1>ملخص الموسم • '+esc(f.name)+'</h1><section class="panel noPrint"><div class="pairs">'+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+'</div><div class="actions">'+button('تطبيق','filter','primary')+button('مسح','clear')+button('طباعة','print')+'</div></section>'
+ html+='<p>'+esc((filters.from||'البداية')+' — '+(filters.to||'حتى آخر سجل'))+'</p>'+harvestPanel(rows)+cashCards(cash)
+ html+='<div class="cards">'+metric('عمليات منفذة',rows.length)+metric('منصرف / فدان',area?money(Math.round(spent/area)):'—')+metric('منصرف / كجم صافي',total?money(Math.round(spent/total)):'—')+'</div><p class="muted">المتوسطات تشمل كل المنصرف النقدي في الفترة على مساحة الحوش المسجلة أو صافي الحصاد. لا تمثل تكلفة الإنتاج المحاسبية.</p><h2>إنتاجية الحوش</h2>'
+ for(const z of [...f.zones,{name:'بدون حوشة',id:''}]){
+  const selected=rows.filter(l=>(l.zone||'')===z.id)
+  if(!z.id&&!selected.length)continue
+  const kg=sumBy(selected,l=>(l.harvest||0)-(l.loss||0))
+  html+='<section class="panel"><h2>'+esc(z.name)+'</h2><p>'+fmt(selected.length)+' عملية منفذة</p><div class="cards">'+metric('الصافي كجم',fmt(kg))+metric('كجم / فدان',z.area?fmt(kg/z.area):'—')+metric('كجم / شجرة',z.trees?fmt(kg/z.trees):'—')+'</div></section>'
+ }
+ return html
+}
+
       function decode(value) {
         check(
           value?.schema === 1 && arr(value.farms) && typeof value.active === 'string',
@@ -874,6 +1106,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             'ملف المزارع غير صالح.',
           )
           farmIds.add(f.id)
+          if(f.history)check(arr(f.history.logs)&&arr(f.history.staff||[])&&f.history.logs.every(x=>x&&typeof x==='object')&&(f.history.staff||[]).every(x=>x&&typeof x==='object'),'أرشيف غير صالح')
           const zs = new Set()
           for (const z of f.zones) {
             check(
@@ -908,6 +1141,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
               )
           }
         }
+        for(const f of value.farms)validateOffice(f)
         if (!farmIds.has(value.active)) value.active = value.farms[0]?.id ?? ''
         return value
       }
@@ -929,11 +1163,12 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
       }
       function openEditor(name, body, cb) {
         check(!pending && (!shared || shared.write), 'التعديل غير متاح أثناء الاتصال أو في وضع القراءة فقط.')
+        editorSession?.abort();editorSession=new AbortController()
         $('formTitle').textContent = name
         $('fields').innerHTML = body
         $('error').textContent = ''
         submit = cb
-        $('modal').showModal()
+        $('modal').showModal();$('modal').scrollTop=0
       }
       function addFarm() {
         openEditor(
@@ -963,13 +1198,16 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             input('area', 'المساحة بالفدان', old?.area, 'number', 'required min=.001 max=1000000 step=.001') +
             input('trees', 'عدد الأشجار', old?.trees, 'number', 'min=0 max=100000000 step=1') +
             '</div>' +
-            input('variety', 'الصنف (اختياري)', old?.variety, 'text', 'maxlength=150'),
+            input('variety','الصنف',old?.variety,'text','maxlength=150')+input('year','سنة الزراعة',old?.year,'number','min=1800 max='+day().slice(0,4))+
+            '<div class="pairs">'+input('lat','خط العرض',old?.lat,'number','min=-90 max=90 step=any')+input('lng','خط الطول',old?.lng,'number','min=-180 max=180 step=any')+'</div>',
           (v) => {
             const name = title(v.name)
             check(name && number(v.area), 'اكتب اسم الحوشة ومساحتها')
             const trees = +v.trees || 0
             check(Number.isInteger(trees) && trees >= 0, 'راجع عدد الأشجار')
-            const z = { id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety) }
+            check(Boolean(v.lat)===Boolean(v.lng),'اكتب الإحداثيين معًا أو اتركهما فارغين')
+            check(!f.zones.some(a=>a.id!==id&&a.name===name),'اسم الحوشة مستخدم')
+            const z = { id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety),year:v.year,lat:v.lat?+v.lat:null,lng:v.lng?+v.lng:null }
             save((x) => {
               const list = x.farms.find((y) => y.id === f.id).zones
               if (old) list[list.findIndex((y) => y.id === id)] = z
@@ -982,7 +1220,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
         const row = document.createElement('div')
         row.className = 'material'
         row.innerHTML =
-          '<input aria-label="الخامة" placeholder="اسم الخامة" maxlength="150" required value="' +
+          '<input list="materialsList" aria-label="الخامة" placeholder="اسم الخامة" maxlength="150" required value="' +
           esc(m.name) +
           '"><input aria-label="الكمية" type="number" placeholder="الكمية" min=".001" step=".001" required value="' +
           esc(m.rate) +
@@ -1048,6 +1286,10 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             '</div>' +
             '<section class="panel"><h3>الخامات أو جرعات الخلطة</h3><p class="muted">اختر لكل فدان أو إجمالي العملية، وحدد الوحدة لكل خامة.</p><div id="mixes"></div>' +
             button('＋ خامة', 'addMix') +
+            '<datalist id="materialsList">'+inventory(f).map(a=>option(a.n,itemLabel(a.n,a.u))).join('')+'</datalist>'+
+            select('issue','مصدر الخامات',[['external','خارج المخزن • تسجيل فقط'],['stock','صرف من المخزن عند التنفيذ']],old?.issue?'stock':'external')+
+            '<small>طابق اسم الصنف ووحدته مع المخزن.</small>'+
+            '<div id="harvestBox" class="pairs">'+input('harvest','إجمالي الحصاد كجم',old?.harvest||'','number','min=.001 step=.001')+input('loss','الفاقد كجم',old?.loss||'','number','min=0 step=.001')+'</div>'+
             '</section>' +
             '<details><summary>تفاصيل الرش والري</summary><div class="pairs">' +
             input('tank', 'سعة التنك باللتر', old?.tank || '', 'number', 'min=.001 step=.001') +
@@ -1111,7 +1353,10 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
                 old.deal?.basis === 'area' && deal?.basis === 'area',
                 'للتنفيذ الجزئي استخدم سعر الفدان أو قسّم الخطة أولاً.',
               )
-            const rec = {
+            const harvest=v.type==='حصاد'?+v.harvest||0:0,loss=v.type==='حصاد'?+v.loss||0:0
+            check(loss<=harvest,'الفاقد أكبر من وزن الحصاد')
+            check(v.issue!=='stock'||materials.length,'أضف الخامات المطلوب صرفها')
+            const rec = {harvest,loss,issue:v.issue==='stock',
               deal,
               id: old?.id || freshId(),
               type: v.type,
@@ -1150,7 +1395,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
                 target.push({
                   ...old,
                   id: freshId(),
-                  area: remainder,
+                  area: remainder,harvest:prop(old.harvest),loss:prop(old.loss),
                   materials: remainingMaterials,
                   tanks: prop(old.tanks),
                   hours: prop(old.hours),
@@ -1160,6 +1405,11 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             tab = 'log'
           },
         )
+        const toggleHarvest=()=>{
+         $('harvestBox').hidden=$('editor').elements.type.value!=='حصاد'
+         for(const el of $('harvestBox').querySelectorAll('input'))el.disabled=$('harvestBox').hidden
+        }
+        toggleHarvest();$('editor').elements.type.addEventListener('change',toggleHarvest)
         preview()
         for (const m of old?.materials || []) mix(planned && m.basis === 'total' ? { ...m, rate: '' } : m)
         if (old?.tank || old?.hours) $('fields').querySelector('details').open = true
@@ -1205,6 +1455,8 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
       function details(l) {
         return [
           bill(l),
+          l.issue?(l.state==='done'?'صرف مخزني':'صرف عند التنفيذ'):'',
+          l.harvest?'صافي الحصاد '+fmt(l.harvest-l.loss)+' كجم':'',
           fmt(l.area) + ' فدان',
           l.tank && l.tanks ? fmt(l.tank * l.tanks) + ' لتر رش' : '',
           l.flow && l.hours ? fmt(l.flow * l.hours) + ' م³ ري' : '',
@@ -1373,9 +1625,12 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             '</section>'+(shared.local?'<div class="actions">'+button('تسجيل الدخول للحفظ السحابي','cloud')+'</div>':'')
           return
         }
+        if(f&&tab==="season"){view.innerHTML=season(f);return}
+        if(f&&Object.hasOwn(areas,tab)){view.innerHTML=officePage(tab,f);return}
+        if(f&&tab==='zones'){view.innerHTML=zoneView(f);return}
         if (tab === 'settings' || !f) {
           view.innerHTML =
-            team() +
+            team()+historyBox(f) +
             '<section class="panel"><div class="row"><h2>المزارع والحوش</h2>' +
             button('＋ مزرعة', 'addFarm', 'primary') +
             '</div>' +
@@ -1403,7 +1658,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
                   )
                   .join('')
               : '<p class="empty">لا توجد مزارع بعد.</p>') +
-            '</section><section class="panel"><h2>النسخ الاحتياطية</h2><p>احتفظ بنسخة خاصة من دفترك عند الحاجة.</p><div class="actions">' +
+            '</section><section class="panel"><h2>النسخ الاحتياطية</h2><p>يمكن استيراد نسخ V68 وV69 وV70 كمزارع منفصلة. لا تُسترد أي سجلات تلقائيًا.</p><div class="actions">' +
             button('تنزيل JSON', 'backup', 'primary') +
             button('استيراد JSON', 'import') +
             '</div></section>'
@@ -1424,7 +1679,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             metric('الحوش', f.zones.length) +
             metric('مخططة', active.filter((l) => l.state === 'planned').length) +
             metric('منفذة', active.filter((l) => l.state === 'done').length) +
-            '</div><section class="panel"><h2>آخر العمليات</h2>' +
+            '</div>'+dashboard(f)+'<section class="panel"><h2>آخر العمليات</h2>' +
             (active.length
               ? [...active]
                   .sort((a, b) => b.date.localeCompare(a.date))
@@ -1466,7 +1721,7 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
             '</p>' +
             filtersBox(f, true) +
             '<div class="actions noPrint">' +
-            button('تنزيل CSV', 'csv', 'primary') +
+            button('تنزيل CSV', 'csv', 'primary') + button('مشاركة العمليات على واتساب','share')+
             button('طباعة / PDF', 'print') +
             '</div><div class="cards">' +
             metric('منفذة', done.length) +
@@ -1477,6 +1732,8 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
               ? used.map(([label, n]) => '<p>' + esc(label + ' • ' + fmt(n)) + '</p>').join('')
               : '<p>مفيش خامات مسجّلة في التنفيذ خلال الفترة.</p>') +
             '</section>' +
+            harvestPanel(done)+
+            (!filters.zone&&!filters.kind&&!filters.search&&!filters.state?'<h2>حركة الخزينة للفترة</h2>'+cashCards(cashRows(f).filter(period)):'')+
             accounts(done) +
             (rows.map((l) => logCard(f, l, false)).join('') ||
               '<p class="empty">لا توجد عمليات في الفترة.</p>')
@@ -1538,6 +1795,18 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
           switch (b.dataset.action) {
             case 'chill':
               chill().catch((err) => notify(err.message))
+              break
+            case 'theme':theme();break
+            case 'zoneLog':filters={zone:id};tab='log';render();break
+            case 'entry':officeEditor(tab,id);break
+            case 'officeCSV':exportOffice();break
+            case 'history':download('archive.json',JSON.stringify(farm().history),'application/json');break
+            case 'share':shareSummary();break
+            case 'removeEntry':
+              if(confirm('حذف الحركة وإعادة حساب الأرصدة؟')){
+               save(x=>{const f=x.farms.find(a=>a.id===x.active);f[tab]=f[tab].filter(a=>a.id!==id)})
+               render()
+              }
               break
             case 'cloud':location.assign(entryUrl+'?login=1');break
             case 'guest':location.replace(entryUrl+'?guest=1');break
@@ -1626,12 +1895,15 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
           const file = e.target.files[0]
           if (!file) return
           check(file.size <= 5000000, 'الملف كبير جدًا.')
-          const replacement = decode(JSON.parse(await file.text()))
-          check(!db.farms.length, 'الاستيراد متاح لما الدفتر فاضي، عشان ما يستبدلش أي مزرعة.')
-          check(confirm('استيراد المزارع من هذه النسخة الاحتياطية؟'), 'تم إلغاء الاستيراد.')
+          const replacement = readBackup(JSON.parse(await file.text()))
+          check(replacement.farms.length,'الملف فارغ')
+          if(!shared.local)check(new Blob([JSON.stringify([db,replacement])]).size<1700000,'حجم النسخة يتجاوز مساحة الحفظ السحابي المتاحة')
+          check(confirm('إضافة المزارع كنسخ منفصلة بدون دمج أو استبدال السجلات الحالية؟'), 'تم إلغاء الاستيراد.')
           save((x) => {
-            x.active = replacement.active
-            x.farms = replacement.farms
+            for(const r of replacement.farms){
+              if(x.farms.some(a=>a.name===r.name))r.name+=' • نسخة '+(x.farms.length+1)
+              r.id=freshId();x.farms.push(r);x.active=r.id
+            }
           })
           setTab('home')
           notify('تم استرجاع النسخة.')
@@ -1645,4 +1917,5 @@ setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view inp
     </script>
   </body>
 </html>
+
 
