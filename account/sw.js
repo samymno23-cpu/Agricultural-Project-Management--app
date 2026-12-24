@@ -1,4 +1,4 @@
-const cacheName='agro-account-v71-1'
+const cacheName='agro-account-v71-2'
 const file=p=>new URL(p,self.registration.scope).href
 const assets=['index.html','manifest.webmanifest','icon.svg'].map(file)
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(assets)).then(()=>self.skipWaiting())))
