@@ -315,6 +315,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
       </div>
     </header>
     <main>
+      <button id="installApp" class="primary noPrint" hidden>تثبيت دفتر المزرعة على هذا الجهاز</button>
       <div id="sync" role="status" class="noPrint">جارٍ فتح دفترك…</div><nav hidden id="nav" aria-label="التنقل">
         <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button><button data-tab="report">التقارير</button><button data-tab="zones">الحوش</button><button data-tab="stock">المخزن</button><button data-tab="workers">العمالة</button><button data-tab="cash">الخزينة</button><button data-tab="accounts">المقاولات</button><button data-tab="tools">المعدات</button><button data-tab="season">الموسم</button><button data-tab="weather">الطقس</button><button data-tab="field">المتابعة</button><button data-tab="costs">التكاليف</button><button data-tab="water">حساب الري</button><button data-tab="settings">المزارع والنسخ</button>
       </nav>
@@ -644,12 +645,20 @@ function saveGuest(fn){
   catch{throw Error('الحفظ غير متاح. راجع مساحة الجهاز وصلاحيات المتصفح.')}}
  raw=serialized;db=checked
 }
+const modeKey='agro-start-mode'
+function prefer(mode){try{localStorage.setItem(modeKey,mode)}catch{}}
+let accountEntry=false
 async function start(){
  const params=new URLSearchParams(location.search)
  let signed=false
  try{signed=!!localStorage.getItem('agro-private-auth-v1')}catch{}
- if(params.has('guest'))return guest()
- if(!signed&&!params.has('login')&&!params.has('code')&&!params.has('recovery'))return guest()
+ if(params.has('guest')){prefer('guest');return guest()}
+ let mode=''
+ try{mode=localStorage.getItem(modeKey)||''}catch{}
+ accountEntry=params.has('login')||location.pathname.endsWith('/account/')||params.has('launch')&&mode==='account'
+ if(accountEntry)prefer('account')
+ if(params.has('launch')&&mode==='guest'&&!accountEntry&&!params.has('code')&&!params.has('recovery'))return guest()
+ if(!signed&&!accountEntry&&!params.has('code')&&!params.has('recovery'))return guest()
  $('sync').innerHTML='جارٍ فتح الحساب… '+button('استخدام دفتر الجهاز','guest')
  await new Promise((ok,no)=>{
   const lib=$('auth-lib'),script=document.createElement('script')
@@ -675,12 +684,12 @@ function login(mode='login',message=''){
  const title=signup?'إنشاء حساب':forgot?'استرجاع كلمة المرور':reset?'كلمة مرور جديدة':'تسجيل الدخول'
  $('nav').hidden=true;$('farmPick').hidden=true;$('mode').textContent='AGRO·AI'
  $('sync').replaceChildren();notify('')
- $('view').innerHTML='<section class="panel entry"><small>إدارة المشروعات الزراعية</small><h1>'+title+'</h1><p>'+(signup?'سجّل باسمك وافتح دفتر مستقل لمزارعك.':forgot?'اكتب بريد حسابك وافتح رابط الاسترجاع على نفس المتصفح.':reset?'اختر كلمة مرور جديدة لحسابك.':'تابع مزارعك وعملياتك من أي جهاز.')+'</p><form id="join">'+
+ $('view').innerHTML='<section class="panel entry"><small>إدارة المشروعات الزراعية</small><h1>'+title+'</h1><p>'+(signup?'سجّل باسمك وافتح دفتر مستقل لمزارعك.':forgot?'اكتب بريد حسابك وافتح رابط الاسترجاع على نفس المتصفح.':reset?'اختر كلمة مرور جديدة لحسابك.':'ادخل بنفس البريد على الموبايل والكمبيوتر للوصول لدفترك السحابي.')+'</p><form id="join">'+
  (signup?input("fullname","الاسم","","text","required maxlength=90 autocomplete=name")+input("phone","الهاتف (اختياري)","","tel","maxlength=25 autocomplete=tel"):'')+
  (!reset?input("email","البريد الإلكتروني","","email","required dir=ltr autocomplete=email"):'')+
  (!forgot?input("password",signup||reset?"كلمة المرور (10 أحرف على الأقل)":"كلمة المرور","","password",signup||reset?"required minlength=10 autocomplete=new-password":"required autocomplete=current-password"):'')+
  (signup||reset?input("repeat","تأكيد كلمة المرور","","password","required autocomplete=new-password"):'')+
- '<p role="status" id="feedback">'+esc(message)+'</p><button class="primary">'+title+'</button></form><div class="actions">'+(reset?logout:signup||forgot?button('العودة للدخول','login'):button('إنشاء حساب','signup')+button('نسيت كلمة المرور','forgot'))+'</div><hr><a href="https://agro-field-office.gleamingbagel32.chatgpt.site/" rel="noreferrer">دفتر حساب ChatGPT السابق</a><small>بيانات الحسابين منفصلة. يمكنك استيراد نسخة JSON إلى دفتر فارغ.</small></section>'
+ '<p role="status" id="feedback">'+esc(message)+'</p><button class="primary">'+title+'</button></form><div class="actions">'+(reset?logout:signup||forgot?button('العودة للدخول','login'):button('إنشاء حساب','signup')+button('نسيت كلمة المرور','forgot'))+'</div><hr>'+button('فتح دفتر الجهاز بدون حساب','guest')+'<small>دفتر الجهاز منفصل عن حسابك. سجلاته لا تنتقل تلقائيًا.</small><details><summary>دفتر قديم</summary><a href="https://agro-field-office.gleamingbagel32.chatgpt.site/" rel="noreferrer">دفتر حساب ChatGPT السابق</a><small>بيانات الحسابين منفصلة. يمكنك استيراد نسخة JSON إلى دفتر فارغ.</small></details></section>'
  if(!reset)$('view').querySelector('.entry').insertAdjacentHTML('beforeend',button('متابعة بدون تسجيل','guest'))
  $('join').onsubmit=async e=>{
  e.preventDefault();const form=e.target,v=Object.fromEntries(new FormData(form)),b=form.querySelector("button"),msg=$('feedback')
@@ -692,26 +701,27 @@ function login(mode='login',message=''){
  const r=reset?await client.auth.updateUser({password}):forgot?await client.auth.resetPasswordForEmail(email,{redirectTo:entryUrl+'?recovery=1'}):signup?await client.auth.signUp({email,password,options:{data:{full_name:v.fullname.trim(),phone:v.phone.trim()},emailRedirectTo:entryUrl}}):await client.auth.signInWithPassword({email,password})
  if(r.error)throw r.error
  if(forgot){msg.textContent='إذا كان البريد مسجلاً، راجع رسالة الاسترجاع.';return}
- if(reset){location.replace(entryUrl);return}
+ if(reset){location.replace(new URL('./',entryUrl).href);return}
  if(!r.data.session){login('login','راجع بريدك لتأكيد الحساب قبل الدخول.');return}
- location.replace(entryUrl)
+ location.replace(new URL('./',entryUrl).href)
  }catch(error){msg.textContent=authError(error)}finally{b.disabled=false}
  }
 }
+function signedPreviously(){try{return localStorage.getItem(modeKey)==='account'}catch{return false}}
 async function boot(){
  if(!client){$('sync').textContent='تعذر تحميل خدمة الحسابات. أعد تحميل الصفحة.';return}
  recovering=new URLSearchParams(location.search).has('recovery')
  client.auth.onAuthStateChange((event,session)=>{
  if(event==='PASSWORD_RECOVERY')recovering=true
- if(loginUser&&(!session||session.user.id!==loginUser.id)){document.body.replaceChildren();location.replace(entryUrl)}
+ if(loginUser&&(!session||session.user.id!==loginUser.id)){document.body.replaceChildren();location.replace(new URL('./',entryUrl).href)}
  })
  const {data:{session}}=await client.auth.getSession()
- if(!session){if(new URLSearchParams(location.search).has('login')||recovering)login();else guest();return}
+ if(!session){if(accountEntry||recovering||signedPreviously())login();else guest();return}
  const {data:{user},error}=await client.auth.getUser()
  if(error||!user){login('login','أعد تسجيل الدخول.');return}
- loginUser=user
+ loginUser=user;prefer('account')
  if(recovering){login('reset');return}
- history.replaceState({},'',entryUrl)
+ history.replaceState({},'',new URL('./',entryUrl).href)
  await pull()
 }
 async function request(data,path='/api/notebook'){
@@ -1940,7 +1950,7 @@ function season(f){
             case 'guest':location.replace(entryUrl+'?guest=1');break
             case 'login':case 'signup':case 'forgot':login(b.dataset.action);break
             case 'newpass':if(!shared.dirty)login('reset');break
-            case 'signout':if(!pending&&(!shared?.dirty||confirm('الخروج يفقد التعديلات غير المحفوظة. متابعة؟')))client.auth.signOut({scope:'local'}).then(({error})=>{if(error)notify('تعذر الخروج');else location.replace(entryUrl)});break
+            case 'signout':if(!pending&&(!shared?.dirty||confirm('الخروج يفقد التعديلات غير المحفوظة. متابعة؟')))client.auth.signOut({scope:'local'}).then(({error})=>{if(error)notify('تعذر الخروج');else location.replace(new URL('./',entryUrl).href)});break
             case 'profile':if(!pending&&!shared.dirty)profileForm(identity);break
             case 'pull':pull(true);break
             case 'push':push();break
@@ -2041,6 +2051,16 @@ function season(f){
           e.target.value = ''
         }
       })
+      let installEvent
+      window.addEventListener('beforeinstallprompt',e=>{
+        e.preventDefault();installEvent=e;$('installApp').hidden=false
+      })
+      $('installApp').onclick=async()=>{
+        if(!installEvent)return
+        const choice=installEvent;installEvent=null;$('installApp').hidden=true
+        try{await choice.prompt()}catch{notify('استخدم قائمة المتصفح لإضافة التطبيق إلى الشاشة الرئيسية.')}
+      }
+      window.addEventListener('appinstalled',()=>{$('installApp').hidden=true;installEvent=null})
       start().catch(()=>{$('sync').innerHTML='تعذر الاتصال بالحسابات. '+button('فتح دفتر الجهاز','guest')})
     </script>
   </body>
