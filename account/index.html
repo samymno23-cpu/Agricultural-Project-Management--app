@@ -1119,11 +1119,27 @@ function validateOffice(f){
  for(const l of f.logs)if(l.harvest)check(l.type==='حصاد'&&number(l.harvest)&&Number.isFinite(l.loss)&&l.loss>=0&&l.loss<=l.harvest,'راجع وزن الحصاد والفاقد')
  for(const a of inventory(f))check(a.count>=0,'رصيد غير كافٍ • '+a.n+' • العجز '+fmt(-a.count/1000)+' '+a.u)
 }
-function officeEditor(k,id){
+function rosterOf(f){
+ return Array.isArray(f.workerRoster)?f.workerRoster.filter(w=>typeof w?.name==='string'&&w.name.trim()):[]
+}
+function workerList(f){
+ const all=rosterOf(f)
+ const found=all.filter(w=>[w.name,w.team].join(' ').includes((filters.search||'').trim()))
+ if(!all.length)return '<h2>يوميات العمالة</h2>'
+ const teams=new Map()
+ for(const w of found){
+  const t=w.team||'أخرى'
+  if(!teams.has(t))teams.set(t,[])
+  teams.get(t).push(w.name)
+ }
+ return '<section class="panel"><h2>دليل عمال المزرعة • '+found.length+'</h2><small class="muted noPrint">اختار الاسم لفتح يومية جديدة. الحضور يتسجل عند الحفظ فقط.</small>'+
+ ([...teams].map(([team,list])=>'<h3>'+esc(team)+' • '+list.length+'</h3><div class="actions">'+list.map(name=>button(name,'workerDay','',name)).join('')+'</div>').join('')||'<p>لا توجد أسماء مطابقة.</p>')+'</section><h2>يوميات العمالة</h2>'
+}
+function officeEditor(k,id,workerName=''){
  const f=farm(),a=f[k].find(r=>r.id===id)||{}
  const label={stock:'الصنف',cash:'البيان',workers:'اسم العامل',tools:'المعدة'}[k]
- const list=[...new Set(f[k].map(r=>r.name))]
- let body=input('name',label,a.name,'text','required maxlength=120 list="known"')+'<datalist id="known">'+list.map(n=>option(n,n)).join('')+'</datalist>'+
+ const list=[...new Set([...f[k].map(r=>r.name),...(k==='workers'?rosterOf(f).map(w=>w.name):[])])]
+ let body=input('name',label,a.name||workerName,'text','required maxlength=120 list="known"')+'<datalist id="known">'+list.map(n=>option(n,n)).join('')+'</datalist>'+
  input('date','التاريخ',a.date||day(),'date','required max="'+day()+'"')
  if(k==='stock')body+='<div class="pairs">'+select('kind','حركة',names(['توريد','صرف يدوي']),a.kind)+select('unit','الوحدة',names(UNITS),a.unit)+input('qty','الكمية',a.qty,'number','min=.001 required step=.001 max=100000000')+input('limit','حد التنبيه',a.limit,'number','min=0 step=.001')+'</div>'+input('expiry','الصلاحية (اختياري)',a.expiry,'date')+'<small>سجّل المدفوع للمورد في الخزينة. الصرف الآلي لا يحتاج حركة يدوية.</small>'
  if(k==='workers')body+='<div class="pairs">'+select('days','الحضور',[['1','يوم كامل'],['0.5','نصف يوم'],['0','غياب']],a.days)+rateInput('rate','اليومية بالجنيه',a.rate)+rateInput('bonus','حافز',a.bonus)+rateInput('deduction','خصم',a.deduction)+rateInput('paid','المسدد للعامل',a.paid)+'</div><p id="netPay"></p><small>المسدد يخصم تلقائيًا من الخزينة.</small>'
@@ -1198,6 +1214,7 @@ function officePage(k,f){
  h+='<section class="panel noPrint"><div class="pairs">'+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+'</div>'+input('search','بحث',filters.search,'search')+'<div class="actions">'+button('تطبيق','filter','primary')+button('مسح','clear')+button('CSV','officeCSV')+button('طباعة','print')+'</div></section>'
  if(k==='cash')h+=cashCards(rows)
  if(k==='workers'){
+  h+=workerList(f)
   const group=new Map()
   for(const a of rows){
    const g=group.get(a.name)||{d:0,total:0,paid:0}
@@ -2083,6 +2100,7 @@ function season(f){
             case 'shiftAdd':editLog(undefined,false,id);break
             case 'shiftReport':filters={zone:id};tab='report';render();window.scrollTo(0,0);break
             case 'zoneLog':filters={zone:id};tab='log';render();window.scrollTo(0,0);break
+            case 'workerDay':if(tab==='workers'&&rosterOf(farm()).some(w=>w.name===id))officeEditor('workers','',id);break
             case 'entry':officeEditor(tab,id);break
             case 'officeCSV':exportOffice();break
             case 'history':download('archive.json',JSON.stringify(farm().history),'application/json');break
