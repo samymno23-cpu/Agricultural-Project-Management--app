@@ -433,7 +433,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
           '<section class="panel"><h3>طريقة التنفيذ والحساب</h3>' +
           select('kind', 'نوع التعاقد', jobs, a?.kind) +
           '<div id="billing"><div class="pairs">' +
-          input('party', 'اسم العميل أو المقاول', a?.party || l?.contractor, 'text', 'maxlength=150') +
+          input('party', 'اسم العميل أو المقاول', a?.party || '', 'text', 'maxlength=150') +
           select('basis', 'أساس الحساب', bases, a?.basis) +
           input('price', 'السعر بالجنيه', a ? a.rate / 100 : '', 'number', 'min=.01 step=.01 max=10000000') +
           input('paid', 'إجمالي المسدد حتى الآن', a?.paid / 100 || '', 'number', 'min=0 step=.01') +
@@ -1240,7 +1240,7 @@ function dashboard(f){
 }
 function shareSummary(){
  const f=farm(),rows=programRows(f,logList(f))
- const text=[f.name,[filters.from,filters.to].filter(Boolean).join(' — '),...rows.map(l=>[l.date,programName(l),programScope(f,l),l.state==='done'?'منفذة':'مخططة',fmt(l.area)+' فدان',...(l.parts&&!l.materials.length?[l.notes]:[]),...l.materials.map(a=>a.name+' '+fmt(a.total)+' '+a.unit)].join(' • '))].filter(Boolean).join('\n')
+ const text=[f.name,[filters.from,filters.to].filter(Boolean).join(' — '),...rows.map(l=>[l.date,programName(l),programScope(f,l),l.contractor||'',l.state==='done'?'منفذة':'مخططة',fmt(l.area)+' فدان',...(l.parts&&!l.materials.length?[l.notes]:[]),...l.materials.map(a=>a.name+' '+fmt(a.total)+' '+a.unit)].filter(Boolean).join(' • '))].filter(Boolean).join('\n')
  check(text.length<1800,'حدد فترة أقصر لمشاركة التقرير.')
  if(confirm('فتح واتساب بمعاينة العمليات والخامات دون الحسابات؟ اختر المستلم بنفسك.'))window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener,noreferrer')
 }
@@ -1467,6 +1467,21 @@ function season(f){
         check(number(total), 'إجمالي الخامة صغير جدًا أو خارج النطاق.')
         return { name: clean, rate: +rate, unit, basis, total }
       }
+      function executorOptions(f) {
+        const people = new Map()
+        function add(name,team) {
+          const n = title(name)
+          if(n && !people.has(n)) people.set(n,team ? n+' • '+team : n)
+        }
+        for(const w of rosterOf(f)) add(w.name,w.team)
+        for(const w of f.workers) add(w.name)
+        for(const l of f.logs) add(l.contractor)
+        return [...people].sort((a,b)=>a[0].localeCompare(b[0],'ar'))
+      }
+      function executorFields(f,old) {
+        return '<div>'+select('contractor','اسم المنفّذ',[['','اختر المنفّذ (اختياري)'],...executorOptions(f),[':other:','اسم آخر…']],title(old?.contractor))+
+          '<div id="customExecutor" hidden>'+input('otherExecutor','اسم المنفّذ الآخر','','text','maxlength=150 disabled')+'</div></div>'
+      }
       function editLog(id, finish = false, shiftId = '') {
         const f = farm()
         if (!f) return addFarm()
@@ -1506,7 +1521,7 @@ function season(f){
               'number',
               'required min=.001 max=1000000 step=.001',
             ) +
-            input('contractor', 'اسم المنفذ (اختياري)', old?.contractor, 'text', 'maxlength=150') +
+            executorFields(f,old) +
             input('crew', 'عدد العمال (اختياري)', old?.crew || '', 'number', 'min=1 max=99999 step=1') +
             '</div>' +
             '<section class="panel"><h3>الخامات أو جرعات الخلطة</h3><p class="muted">اختر لكل فدان أو إجمالي العملية، وحدد الوحدة لكل خامة.</p><div id="mixes"></div>' +
@@ -1533,6 +1548,7 @@ function season(f){
             esc(old?.notes || '') +
             '</textarea></label>',
           (v) => {
+            if(v.contractor===':other:') check(title(v.otherExecutor),'اكتب اسم المنفّذ الآخر')
             const area = +v.area
             check(number(area) && validDate(v.date), 'راجع المساحة والتاريخ')
             if (v.state === 'done') check(v.date <= day(), 'اختار «مخططة» لو الموعد لسه مجاش.')
@@ -1595,7 +1611,7 @@ function season(f){
               hours,
               flow,
               crew,
-              contractor: title(v.contractor),
+              contractor: title(v.contractor===':other:' ? v.otherExecutor : v.contractor),
               notes: String(v.notes || '')
                 .trim()
                 .slice(0, 1800),
@@ -1630,6 +1646,14 @@ function season(f){
             tab = 'log'
           },
         )
+        const {contractor,otherExecutor}=$('editor').elements
+        contractor.addEventListener('change',()=>{
+          const custom=contractor.value===':other:'
+          $('customExecutor').hidden=!custom
+          otherExecutor.disabled=!custom
+          otherExecutor.required=custom
+          if(custom)otherExecutor.focus()
+        })
         const toggleHarvest=()=>{
          $('harvestBox').hidden=$('editor').elements.type.value!=='حصاد'
          for(const el of $('harvestBox').querySelectorAll('input'))el.disabled=$('harvestBox').hidden
@@ -1653,6 +1677,7 @@ function season(f){
               !!x.archived === archived &&
               (!filters.kind || (x.deal?.kind || 'internal') === filters.kind) &&
               (!filters.state || x.state === filters.state) &&
+              (!filters.executor || (filters.executor===':none:' ? !title(x.contractor) : title(x.contractor)===filters.executor)) &&
               (!filters.search ||
                 [x.type, x.deal?.party, x.contractor, x.notes, ...x.materials.map((m) => m.name)]
                   .join(' ')
@@ -1740,7 +1765,7 @@ function season(f){
         return '<p class="panelShift">المساحة الاسمية للقطاعات المسجلة '+fmt(total)+' فدان • مجموع مساحات التحولات '+fmt(area)+' فدان'+(total>area?' • فرق غير موزع '+fmt(total-area)+' فدان':'')+'</p>'
       }
       document.getElementById('view').addEventListener('change',e=>{
-        if(e.target.matches('select[name=zone]')&&['log','report','accounts'].includes(tab))
+        if(e.target.matches('select[name=zone],select[name=executor]')&&['log','report','accounts'].includes(tab))
           e.target.closest('section')?.querySelector('[data-action=filter]')?.click()
       })
       function filtersBox(f, weekly = false) {
@@ -1758,7 +1783,8 @@ function season(f){
             ],
             filters.state,
           ) +
-          input('search', 'بحث بالاسم أو الخامة', filters.search) +
+          select('executor','المنفّذ',[['','كل المنفّذين'],...executorOptions(f),[':none:','بدون منفّذ مسجّل']],filters.executor) +
+          input('search', 'بحث بالخامة أو التفاصيل', filters.search) +
           input('from', 'من', filters.from, 'date') +
           input('to', 'إلى', filters.to, 'date') +
           '</div><div class="actions">' +
@@ -2007,6 +2033,7 @@ function season(f){
               f.name +
                 ' • ' +
                 (filters.zone ? zoneName(f, filters.zone) : 'كل الحوش') +
+                (filters.executor ? ' • '+(filters.executor===':none:'?'بدون منفّذ مسجّل':'المنفّذ '+filters.executor) : '') +
                 ' • ' +
                 (filters.from || 'من البداية') +
                 ' إلى ' +
@@ -2029,7 +2056,7 @@ function season(f){
               : '<p>مفيش خامات مسجّلة في التنفيذ خلال الفترة.</p>') +
             '</details>' +
             harvestPanel(done)+
-            (!filters.zone&&!filters.kind&&!filters.search&&!filters.state?'<h2>حركة الخزينة للفترة</h2>'+cashCards(cashRows(f).filter(period)):'')+
+            (!filters.zone&&!filters.kind&&!filters.executor&&!filters.search&&!filters.state?'<h2>حركة الخزينة للفترة</h2>'+cashCards(cashRows(f).filter(period)):'')+
             accounts(done)
           return
         }
