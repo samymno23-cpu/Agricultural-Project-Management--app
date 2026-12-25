@@ -339,7 +339,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
  .desktopHelp>:not(img){display:none}
  .desktopHelp img{width:104px;height:auto;border-radius:15px;border:1px solid #d9e3d7}
 }
-</style></head>
+</style><style>.panelShift{background:#e4efde;color:#163d2e;padding:12px 15px;margin:10px 0;border-radius:12px;border-right:4px solid #538045}.night .panelShift{background:#274d40;color:#fff}#shiftDetails:empty{display:none}</style></head>
   <body>
     <header>
       <div class="row">
@@ -1253,13 +1253,13 @@ function supplyPlan(f){
  return needs.size?'<section class="panel"><h2>احتياجات الخطة غير المنفذة</h2>'+[...needs].map(([k,q])=>'<p>'+esc(k)+' • المطلوب '+fmt(q/1000)+' • العجز '+fmt(Math.max(0,q-(available.get(k)||0))/1000)+'</p>').join('')+'</section>':''
 }
 function zoneView(f){
- return '<div class="row"><h1>الحوش</h1>'+button('＋ حوشة','zone','primary')+'</div>'+f.zones.map(z=>{
+ return shiftSummary(f)+'<div class="row"><h1>الحوش والتحولات</h1>'+button('＋ حوشة','zone','primary')+'</div>'+f.zones.map(z=>{
  const logs=f.logs.filter(l=>!l.archived&&l.zone===z.id)
  const tasks=logs.filter(l=>l.state==='planned')
  const late=tasks.some(l=>l.date<day())
  const done=logs.filter(l=>l.state==='done').sort((a,b)=>b.date.localeCompare(a.date))
  const net=sumBy(done,l=>l.harvest?l.harvest-l.loss:0)
- return '<article><div class="row"><h2>'+esc(z.name)+'</h2><span class="badge '+(tasks.length?'plan':'')+'">'+(late?'متأخر':tasks.length?'مخطط':done.length?'منفذ':'لم يبدأ')+'</span></div><p>'+esc(z.variety)+' • '+fmt(z.area)+' فدان • '+fmt(z.trees||0)+' شجرة'+(z.year?' • زراعة '+esc(z.year):'')+'</p><p>آخر تنفيذ • '+(done.length?esc(done[0].type+' • '+done[0].date):'—')+'</p><p>صافي الحصاد '+fmt(net)+' كجم • '+fmt(net/z.area)+' كجم للفدان</p><div class="actions">'+button('تعديل','zone','',z.id)+button('السجل','zoneLog','',z.id)+(z.lat!=null&&z.lng!=null?'<a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+Number(z.lat)+','+Number(z.lng)+'">فتح الموقع</a>':'')+'</div></article>'
+ return '<article><div class="row"><h2>'+esc(z.name)+'</h2><span class="badge '+(tasks.length?'plan':'')+'">'+(late?'متأخر':tasks.length?'مخطط':done.length?'منفذ':'لم يبدأ')+'</span></div><p>'+esc(z.variety)+' • '+fmt(z.area)+' فدان • '+fmt(z.trees||0)+' شجرة'+(z.year?' • زراعة '+esc(z.year):'')+'</p><p>آخر تنفيذ • '+(done.length?esc(done[0].type+' • '+done[0].date):'—')+'</p><p>صافي الحصاد '+fmt(net)+' كجم • '+fmt(net/z.area)+' كجم للفدان</p><div class="actions">'+button('تعديل','zone','',z.id)+button('السجل','zoneLog','',z.id)+button('＋ عملية','shiftAdd','primary',z.id)+button('تقرير','shiftReport','',z.id)+(z.lat!=null&&z.lng!=null?'<a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+Number(z.lat)+','+Number(z.lng)+'">فتح الموقع</a>':'')+'</div></article>'
  }).join('')
 }
 let editorSession
@@ -1405,7 +1405,7 @@ function season(f){
             check(Number.isInteger(trees) && trees >= 0, 'راجع عدد الأشجار')
             check(Boolean(v.lat)===Boolean(v.lng),'اكتب الإحداثيين معًا أو اتركهما فارغين')
             check(!f.zones.some(a=>a.id!==id&&a.name===name),'اسم الحوشة مستخدم')
-            const z = { id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety),year:v.year,lat:v.lat?+v.lat:null,lng:v.lng?+v.lng:null }
+            const z = { ...old, id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety),year:v.year,lat:v.lat?+v.lat:null,lng:v.lng?+v.lng:null }
             save((x) => {
               const list = x.farms.find((y) => y.id === f.id).zones
               if (old) list[list.findIndex((y) => y.id === id)] = z
@@ -1441,12 +1441,13 @@ function season(f){
         check(number(total), 'إجمالي الخامة صغير جدًا أو خارج النطاق.')
         return { name: clean, rate: +rate, unit, basis, total }
       }
-      function editLog(id, finish = false) {
+      function editLog(id, finish = false, shiftId = '') {
         const f = farm()
         if (!f) return addFarm()
         const old = f.logs.find((l) => l.id === id)
         check(!id || (old && !old.archived), 'العملية غير متاحة')
         const planned = finish && old?.state === 'planned'
+        const pick=f.zones.find(z=>z.id===(old?old.zone:shiftId||filters.zone))
         openEditor(
           planned ? 'تسجيل التنفيذ الفعلي' : old ? 'تعديل العملية' : 'تسجيل عملية',
           '<div class="pairs">' +
@@ -1468,14 +1469,14 @@ function season(f){
             input('date', 'التاريخ', planned ? day() : old?.date || day(), 'date', 'required') +
             select(
               'zone',
-              'الحوشة',
+              'الحوشة أو التحولة',
               [['', 'المزرعة بدون تحديد حوشة'], ...f.zones.map((z) => [z.id, z.name])],
-              old?.zone,
-            ) +
+              pick?.id,
+            ) + '<div id="shiftDetails" style="grid-column:1/-1">'+shiftInfo(pick)+'</div>'+
             input(
               'area',
               'المساحة المشمولة بالفدان',
-              old?.area,
+              old?.area ?? pick?.area,
               'number',
               'required min=.001 max=1000000 step=.001',
             ) +
@@ -1614,7 +1615,8 @@ function season(f){
         const zone = $('editor').elements.zone
         zone.addEventListener('change', () => {
           const z = f.zones.find((z) => z.id === zone.value)
-          if (z) $('editor').elements.area.value = z.area
+          $('shiftDetails').innerHTML=shiftInfo(z)
+          $('editor').elements.area.value = z ? z.area : ''
           preview()
         })
       }
@@ -1699,10 +1701,26 @@ function season(f){
           '</article>'
         )
       }
+      function shiftInfo(z){
+        if(!z)return ''
+        return '<div class="panelShift"><b>'+esc(z.name)+'</b> • '+fmt(z.area)+' فدان'+(z.areaEstimated?' تقريبًا':'')+
+          (z.reference?' • '+esc(z.reference):'')+(z.irrigationPower?' • '+esc(z.irrigationPower):'')+
+          '<br>'+esc(z.variety||'الصنف لم يُسجّل بعد')+'</div>'
+      }
+      function shiftSummary(f){
+        if(!Array.isArray(f.irrigationSectors))return ''
+        const area=sumBy(f.zones,z=>+z.area)
+        const total=sumBy(f.irrigationSectors,z=>+z.area)
+        return '<p class="panelShift">المساحة الاسمية للقطاعات المسجلة '+fmt(total)+' فدان • مجموع مساحات التحولات '+fmt(area)+' فدان'+(total>area?' • فرق غير موزع '+fmt(total-area)+' فدان':'')+'</p>'
+      }
+      document.getElementById('view').addEventListener('change',e=>{
+        if(e.target.matches('select[name=zone]')&&['log','report','accounts'].includes(tab))
+          e.target.closest('section')?.querySelector('[data-action=filter]')?.click()
+      })
       function filtersBox(f, weekly = false) {
         return (
           '<section class="panel noPrint"><div class="pairs">' +
-          select('zone', 'الحوشة', [['', 'كل الحوش'], ...f.zones.map((z) => [z.id, z.name])], filters.zone) +
+          select('zone', 'الحوشة أو التحولة', [['', 'كل الحوش والتحولات'], ...f.zones.map((z) => [z.id, z.name])], filters.zone) +
           select('kind', 'طريقة التنفيذ', [['', 'الكل'], ...jobs], filters.kind) +
           select(
             'state',
@@ -1721,7 +1739,7 @@ function season(f){
           button('تطبيق', 'filter', 'primary') +
           (weekly ? button('آخر ٧ أيام', 'week') : '') +
           button('إلغاء الفلاتر', 'clear') +
-          '</div></section>'
+          '</div></section>'+shiftInfo(f.zones.find(z=>z.id===filters.zone))
         )
       }
       function totals(rows) {
@@ -1880,7 +1898,7 @@ function season(f){
             metric('الحوش', f.zones.length) +
             metric('مخططة', active.filter((l) => l.state === 'planned').length) +
             metric('منفذة', active.filter((l) => l.state === 'done').length) +
-            '</div>'+reminders(f)+dashboard(f)+'<section class="panel"><h2>آخر العمليات</h2>' +
+            '</div>'+shiftSummary(f)+reminders(f)+dashboard(f)+'<section class="panel"><h2>آخر العمليات</h2>' +
             (active.length
               ? [...active]
                   .sort((a, b) => b.date.localeCompare(a.date))
@@ -2004,7 +2022,9 @@ function season(f){
             case 'water':water();break
             case 'previous':{const last=localStorage.getItem(lastKey);check(last,'لا توجد نسخة سابقة');download('AGRO-previous.json',last,'application/json');break}
             case 'theme':theme();break
-            case 'zoneLog':filters={zone:id};tab='log';render();break
+            case 'shiftAdd':editLog(undefined,false,id);break
+            case 'shiftReport':filters={zone:id};tab='report';render();window.scrollTo(0,0);break
+            case 'zoneLog':filters={zone:id};tab='log';render();window.scrollTo(0,0);break
             case 'entry':officeEditor(tab,id);break
             case 'officeCSV':exportOffice();break
             case 'history':download('archive.json',JSON.stringify(farm().history),'application/json');break
