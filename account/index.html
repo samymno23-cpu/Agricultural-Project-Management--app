@@ -275,7 +275,16 @@
           flex: 1 1 40%;
         }
       }
-    select{appearance:none;padding-left:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%236e9d85' stroke-width='2' d='M3 6l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:16px;background-position:9px center}#sync:not(:empty){padding:14px;background:#fef4ce;border-radius:14px;margin:8px auto} [hidden]{display:none!important} .entry{max-width:480px;margin:24px auto;padding:24px}.entry h1{font-size:26px}.entry small{display:block;color:#466758}.entry .primary{width:100%}.entry a{color:#105d49}.entry hr{border:0;border-top:1px solid #d8e2db;margin:22px 0}#feedback{color:#92461c}.entry input{font-size:16px} </style>
+    select{appearance:none;padding-left:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%236e9d85' stroke-width='2' d='M3 6l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-size:16px;background-position:9px center}#sync:not(:empty){padding:14px;background:#fef4ce;border-radius:14px;margin:8px auto} [hidden]{display:none!important} .entry{max-width:480px;margin:24px auto;padding:24px}.entry h1{font-size:26px}.entry small{display:block;color:#466758}.entry .primary{width:100%}.entry a{color:#105d49}.entry hr{border:0;border-top:1px solid #d8e2db;margin:22px 0}#feedback{color:#92461c}.entry input{font-size:16px} .program{border-inline-start:4px solid #368369;overflow-wrap:anywhere}
+.program .blend{background:rgba(62,159,119,.11);padding:10px 14px;border-radius:10px}
+.program .blend strong{display:block;line-height:1.9}
+.program table{width:100%;border-collapse:collapse;margin:8px 0;font-size:.95em}
+.program th,.program td{text-align:start;padding:6px 3px;border-bottom:1px solid #899e932f}
+.program th:last-child,.program td:last-child{text-align:end}
+.program summary{cursor:pointer;padding:10px 0;font-weight:700}
+.program details{margin-top:8px}
+@media print{.program details:not([open]){display:none}.program{break-inside:avoid}}
+</style>
   <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./sle-192.png">
 <link rel="apple-touch-icon" href="./sle-192.png">
@@ -1213,8 +1222,8 @@ function dashboard(f){
  harvestPanel(completed(f))
 }
 function shareSummary(){
- const f=farm(),rows=logList(f)
- const text=[f.name,[filters.from,filters.to].filter(Boolean).join(' — '),...rows.map(l=>[l.date,l.type,zoneName(f,l.zone),l.state==='done'?'منفذة':'مخططة',fmt(l.area)+' فدان',...l.materials.map(a=>a.name+' '+fmt(a.total)+' '+a.unit)].join(' • '))].filter(Boolean).join('\n')
+ const f=farm(),rows=programRows(f,logList(f))
+ const text=[f.name,[filters.from,filters.to].filter(Boolean).join(' — '),...rows.map(l=>[l.date,programName(l),programScope(f,l),l.state==='done'?'منفذة':'مخططة',fmt(l.area)+' فدان',...(l.parts&&!l.materials.length?[l.notes]:[]),...l.materials.map(a=>a.name+' '+fmt(a.total)+' '+a.unit)].join(' • '))].filter(Boolean).join('\n')
  check(text.length<1800,'حدد فترة أقصر لمشاركة التقرير.')
  if(confirm('فتح واتساب بمعاينة العمليات والخامات دون الحسابات؟ اختر المستلم بنفسك.'))window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener,noreferrer')
 }
@@ -1555,7 +1564,7 @@ function season(f){
             const harvest=v.type==='حصاد'?+v.harvest||0:0,loss=v.type==='حصاد'?+v.loss||0:0
             check(loss<=harvest,'الفاقد أكبر من وزن الحصاد')
             check(v.issue!=='stock'||materials.length,'أضف الخامات المطلوب صرفها')
-            const rec = {harvest,loss,issue:v.issue==='stock',
+            const rec = {...(old?.code?{code:old.code}:{}),harvest,loss,issue:v.issue==='stock',
               deal,
               id: old?.id || freshId(),
               type: v.type,
@@ -1742,6 +1751,55 @@ function season(f){
           '</div></section>'+shiftInfo(f.zones.find(z=>z.id===filters.zone))
         )
       }
+      // Derive summaries only after filtering. Never post a grouped row back to inventory.
+      function programRows(f, rows) {
+        const groups = new Map(), result = []
+        for (const l of rows) {
+          if (!['تسميد','رش'].includes(l.type) || l.deal || !l.zone) {
+            result.push(l)
+            continue
+          }
+          const cumulative = /تراكمي|إجمالي الفترة/.test(l.notes || '')
+          const recipe = l.materials.map(m => JSON.stringify([m.name,m.unit,m.basis,m.basis==='area'?m.rate:m.total])).sort()
+          const key = JSON.stringify([l.type,l.date,l.code,l.state,l.issue,l.notes||'',l.contractor||'',l.tank,l.crew,recipe])
+          let g = groups.get(key)
+          if (!g || g.parts.some(p=>p.zone===l.zone) || (!recipe.length && !l.code) || l.hours || l.flow || l.crew) {
+            g = {...l, cumulative, parts:[], area:0, tanks:0, materials:[]}
+            result.push(g)
+            if (!l.hours && !l.flow && !l.crew) groups.set(key,g)
+          }
+          g.parts.push(l)
+          g.area += l.area
+          g.tanks += l.tanks||0
+          for (const m of l.materials) {
+            const prior=g.materials.find(a=>a.name===m.name && a.unit===m.unit && a.basis===m.basis && a.rate===m.rate)
+            if(prior) prior.total+=m.total
+            else g.materials.push({...m})
+          }
+        }
+        return result
+      }
+      function programName(l) {
+        if(!l.parts) return l.type
+        const label=l.cumulative?'تسميد تراكمي للفترة':l.type==='رش'?'رش':'تسميدة'
+        return [label,l.code].filter(Boolean).join(' • ')
+      }
+      function programScope(f,l) {
+        return l.parts?.length>1 ? l.parts.length+' '+(l.parts.length>10?'تحويلة':'تحويلات') : zoneName(f,l.zone)
+      }
+      function programCard(f,l,edit=false) {
+        if (!l.parts || (edit && l.parts.length===1)) return logCard(f,l,edit)
+        const a=l.materials, rates=a.length && a.every(m=>m.basis==='area')
+        const dose=m=>esc(m.name+' '+fmt(m.rate)+' '+m.unit)
+        const mix=rates && !l.cumulative ? '<div class="blend"><small>الجرعة للفدان</small><strong>'+a.map(dose).join(' + ')+'</strong></div>' : ''
+        const totals=a.length?'<table><thead><tr><th>الخامة</th>'+(rates&&l.cumulative?'<th>للفدان</th>':'')+'<th>الإجمالي</th></tr></thead><tbody>'+a.map(m=>'<tr><td>'+esc(m.name)+'</td>'+(rates&&l.cumulative?'<td>'+fmt(m.rate)+'</td>':'')+'<td>'+esc(fmt(m.total)+' '+m.unit)+'</td></tr>').join('')+'</tbody></table>':''
+        const note=String(l.notes||'').replace(l.code?l.code+' • ':'','')
+        const meta=[l.contractor,l.crew?l.crew+' عامل':'',l.hours&&l.flow?fmt(l.hours*l.flow)+' م³':'',l.tanks&&l.tank?fmt(l.tanks*l.tank)+' لتر رش':'',l.issue?(l.state==='done'?'صرف مخزني':'صرف عند التنفيذ'):''].filter(Boolean)
+        return '<article class="program"><div class="row"><strong>'+esc(programName(l))+'</strong><span class="badge '+(l.state==='planned'?'plan':'')+'">'+(l.state==='done'?'منفذة':'مخططة')+'</span></div><p>'+esc([l.date,programScope(f,l),fmt(l.area)+' فدان'].join(' • '))+'</p>'+mix+
+          (note?'<p class="muted">'+esc(note)+'</p>':'')+totals+
+          (meta.length?'<small>'+esc(meta.join(' • '))+'</small>':'')+
+          (l.parts.length>1?'<details><summary>تفاصيل التحويلات'+(edit?' والتعديل':'')+'</summary>'+l.parts.map(p=>edit?logCard(f,p):'<p><b>'+esc(zoneName(f,p.zone))+'</b> • '+fmt(p.area)+' فدان<br>'+esc(p.materials.map(m=>m.name+' '+fmt(m.total)+' '+m.unit).join('، '))+'</p>').join('')+'</details>':'')+'</article>'
+      }
       function totals(rows) {
         const m = new Map()
         for (const r of rows)
@@ -1778,13 +1836,13 @@ function season(f){
               'المسدد',
               'المتبقي',
             ],
-            ...logList(f)
+            ...(tab==='report'?programRows(f,logList(f)):logList(f))
               .filter((l) => tab !== 'accounts' || (l.deal && l.state === 'done'))
               .map((l) => [
                 f.name,
-                zoneName(f, l.zone),
+                l.parts?l.parts.map(p=>zoneName(f,p.zone)).join('، '):zoneName(f,l.zone),
                 l.date,
-                l.type,
+                programName(l),
                 l.state === 'done' ? 'منفذة' : 'مخططة',
                 l.area,
                 details(l),
@@ -1925,7 +1983,7 @@ function season(f){
         }
         if (tab === 'report') {
           const done = rows.filter((l) => l.state === 'done'),
-            used = totals(rows)
+            used = totals(rows), batches=programRows(f,rows), executed=batches.filter(l=>l.state==='done').length
           view.innerHTML =
             '<h1>تقرير العمليات</h1><p>' +
             esc(
@@ -1943,19 +2001,19 @@ function season(f){
             button('تنزيل CSV', 'csv', 'primary') + button('مشاركة العمليات على واتساب','share')+
             button('طباعة / PDF', 'print') +
             '</div><div class="cards">' +
-            metric('منفذة', done.length) +
-            metric('مخططة', rows.length - done.length) +
+            metric('بنود منفذة', executed) +
+            metric('بنود مخططة', batches.length - executed) +
             metric('مياه الري م³', fmt(done.reduce((n, l) => n + (+l.hours || 0) * (+l.flow || 0), 0))) +
-            '</div><section class="panel"><h2>الخامات حسب الوحدة</h2>' +
+            '</div><h2>العمليات حسب المعاملة</h2>' +
+            (batches.map(l=>programCard(f,l)).join('') || '<p class="empty">لا توجد عمليات في الفترة.</p>') +
+            '<details class="panel"><summary>إجمالي الخامات المسجلة بالعمليات</summary><small>الصرف اليدوي في المخزن غير مشمول.</small>' +
             (used.length
               ? used.map(([label, n]) => '<p>' + esc(label + ' • ' + fmt(n)) + '</p>').join('')
               : '<p>مفيش خامات مسجّلة في التنفيذ خلال الفترة.</p>') +
-            '</section>' +
+            '</details>' +
             harvestPanel(done)+
             (!filters.zone&&!filters.kind&&!filters.search&&!filters.state?'<h2>حركة الخزينة للفترة</h2>'+cashCards(cashRows(f).filter(period)):'')+
-            accounts(done) +
-            (rows.map((l) => logCard(f, l, false)).join('') ||
-              '<p class="empty">لا توجد عمليات في الفترة.</p>')
+            accounts(done)
           return
         }
         const old = logList(f, true)
@@ -1964,7 +2022,7 @@ function season(f){
           button('＋ تسجيل عملية', 'addLog', 'primary') +
           '</div>' +
           filtersBox(f) +
-          (rows.map((l) => logCard(f, l)).join('') || '<p class="empty">لا توجد عمليات مطابقة.</p>') +
+          (programRows(f,rows).map(l=>programCard(f,l,true)).join('') || '<p class="empty">لا توجد عمليات مطابقة.</p>') +
           (old.length
             ? '<details><summary>الأرشيف (' +
               old.length +
