@@ -299,6 +299,39 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
 @media(min-width:701px) and (max-width:900px){nav{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:700px){nav button{min-height:39px;padding:3px 1px;font-size:13px}nav{gap:2px}}
 #waterResult{margin-top:16px}.night .hero h1{color:white}
+</style><style>
+#view,.workArea{min-width:0}
+#connection{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:4px 0 10px;font-size:14px}
+#connection button{min-height:35px;padding:4px 12px;font-size:14px}
+#connection span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#269965;margin-left:8px}
+#connection[data-state=local] span::before,#connection[data-state=waiting] span::before{background:#d29430}
+#connection[data-state=failed] span::before{background:#c84c35}
+#nav[hidden]~.workArea #connection,.desktopHelp{display:none}
+@media screen and (min-width:960px){
+ main,header>div{max-width:1420px;padding:16px 3vw}
+ header .row>div strong{font-size:21px}header .row{gap:14px}header label:has(#farmPick:not([hidden])){width:min(28vw,330px)}
+ .shell{display:flex;gap:24px;align-items:flex-start}
+ .workArea{flex:1}
+ #nav{width:clamp(188px,17vw,245px);display:grid;grid-template-columns:1fr;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding:10px;margin:0;gap:3px}
+ #nav button{text-align:right;padding:6px 15px;min-height:36px;font-size:15px;border-radius:9px}
+ #nav button:not(.active):hover{background:#e3f0e2;color:#133e31}
+ #nav button.active{background:#195a45;color:white;box-shadow:inset -4px 0 #cce883}
+ #nav button:nth-child(5),#nav button:nth-child(10),#nav button:nth-child(15){border-top:1px solid #91ac982e}
+ #connection{margin:0 0 12px}
+ #view>.hero{margin-top:0;padding:28px 32px}
+ #view>.hero:after{width:24%;left:4%}
+ #view>.cards{gap:16px}
+ #view>.cards .metric{padding:16px 22px}
+ #view>.panel{padding:22px}
+ #view:has(>.entry){display:grid;grid-template-columns:minmax(0,1fr) minmax(410px,500px);max-width:1060px;margin:30px auto;align-items:stretch;gap:24px}
+ #view>.entry{width:100%;max-width:none;margin:0;padding:30px}
+ .desktopHelp{display:flex;flex-direction:column;justify-content:center;padding:40px;border-radius:22px;background:linear-gradient(140deg,#245e4b,#102f26);color:#fff}
+ .desktopHelp img{width:86px;margin-bottom:32px}.desktopHelp h2{font-size:30px;line-height:1.4;margin-bottom:16px}
+ .desktopHelp p{color:#d9eddf;margin-bottom:18px}
+ .desktopHelp strong{color:#e3f5a5}
+ .entry details{margin-top:14px}.entry summary{cursor:pointer}
+}
+@media print{#connection,.desktopHelp,#installApp{display:none!important}}
 </style></head>
   <body>
     <header>
@@ -316,11 +349,13 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
     </header>
     <main>
       <button id="installApp" class="primary noPrint" hidden>تثبيت دفتر المزرعة على هذا الجهاز</button>
-      <div id="sync" role="status" class="noPrint">جارٍ فتح دفترك…</div><nav hidden id="nav" aria-label="التنقل">
+      <div id="sync" role="status" class="noPrint">جارٍ فتح دفترك…</div><div class="shell"><nav hidden id="nav" aria-label="التنقل">
         <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button><button data-tab="report">التقارير</button><button data-tab="zones">الحوش</button><button data-tab="stock">المخزن</button><button data-tab="workers">العمالة</button><button data-tab="cash">الخزينة</button><button data-tab="accounts">المقاولات</button><button data-tab="tools">المعدات</button><button data-tab="season">الموسم</button><button data-tab="weather">الطقس</button><button data-tab="field">المتابعة</button><button data-tab="costs">التكاليف</button><button data-tab="water">حساب الري</button><button data-tab="settings">المزارع والنسخ</button>
       </nav>
+      <div class="workArea">
+      <div id="connection" class="noPrint" hidden><span id="connectionText"></span><button id="refreshBook" data-action="pull">تحديث الآن</button></div>
       <div class="notice" id="notice" role="status"></div>
-      <div id="view"></div>
+      <div id="view"></div></div></div>
     </main>
     <dialog id="modal">
       <div class="row">
@@ -682,7 +717,7 @@ function authError(e){
 function login(mode='login',message=''){
  const signup=mode==='signup',forgot=mode==='forgot',reset=mode==='reset'
  const title=signup?'إنشاء حساب':forgot?'استرجاع كلمة المرور':reset?'كلمة مرور جديدة':'تسجيل الدخول'
- $('nav').hidden=true;$('farmPick').hidden=true;$('mode').textContent='AGRO·AI'
+ $('nav').hidden=true;$('farmPick').hidden=true;$('mode').textContent='إدارة المشروعات الزراعية'
  $('sync').replaceChildren();notify('')
  $('view').innerHTML='<section class="panel entry"><small>إدارة المشروعات الزراعية</small><h1>'+title+'</h1><p>'+(signup?'سجّل باسمك وافتح دفتر مستقل لمزارعك.':forgot?'اكتب بريد حسابك وافتح رابط الاسترجاع على نفس المتصفح.':reset?'اختر كلمة مرور جديدة لحسابك.':'ادخل بنفس البريد على الموبايل والكمبيوتر للوصول لدفترك السحابي.')+'</p><form id="join">'+
  (signup?input("fullname","الاسم","","text","required maxlength=90 autocomplete=name")+input("phone","الهاتف (اختياري)","","tel","maxlength=25 autocomplete=tel"):'')+
@@ -690,7 +725,7 @@ function login(mode='login',message=''){
  (!forgot?input("password",signup||reset?"كلمة المرور (10 أحرف على الأقل)":"كلمة المرور","","password",signup||reset?"required minlength=10 autocomplete=new-password":"required autocomplete=current-password"):'')+
  (signup||reset?input("repeat","تأكيد كلمة المرور","","password","required autocomplete=new-password"):'')+
  '<p role="status" id="feedback">'+esc(message)+'</p><button class="primary">'+title+'</button></form><div class="actions">'+(reset?logout:signup||forgot?button('العودة للدخول','login'):button('إنشاء حساب','signup')+button('نسيت كلمة المرور','forgot'))+'</div><hr>'+button('فتح دفتر الجهاز بدون حساب','guest')+'<small>دفتر الجهاز منفصل عن حسابك. سجلاته لا تنتقل تلقائيًا.</small><details><summary>دفتر قديم</summary><a href="https://agro-field-office.gleamingbagel32.chatgpt.site/" rel="noreferrer">دفتر حساب ChatGPT السابق</a><small>بيانات الحسابين منفصلة. يمكنك استيراد نسخة JSON إلى دفتر فارغ.</small></details></section>'
- if(!reset)$('view').querySelector('.entry').insertAdjacentHTML('beforeend',button('متابعة بدون تسجيل','guest'))
+ $('view').insertAdjacentHTML('afterbegin','<aside class="desktopHelp"><img src="./icon.svg" alt=""><h2>دفتر مزرعتك على الكمبيوتر والموبايل</h2><p>استخدم نفس البريد وكلمة المرور على الجهازين. بعد الحفظ على الحساب، اضغط «تحديث الآن» على الجهاز الآخر لعرض آخر التغييرات.</p><strong>عندك بيانات في دفتر الجهاز؟</strong><p>من «المزارع والنسخ» نزّل ملف JSON من جهازك، ثم استورده مرة واحدة داخل الحساب. كل استيراد يضيف نسخة مستقلة.</p></aside>')
  $('join').onsubmit=async e=>{
  e.preventDefault();const form=e.target,v=Object.fromEntries(new FormData(form)),b=form.querySelector("button"),msg=$('feedback')
  if((signup||reset)&&v.password!==v.repeat){msg.textContent='كلمتا المرور مختلفتان.';return}
@@ -758,9 +793,25 @@ function profileForm(info){
  }catch(err){btn.disabled=false;notify(err.message)}
  }
 }
+let lastChecked='',checkFailed=false
+function showConnection(){
+ const box=$('connection'),btn=$('refreshBook')
+ box.hidden=!shared||!!$('join')||readBlocked
+ if(box.hidden)return
+ const local=shared.local, busy=loading||pending
+ box.dataset.state=local?'local':checkFailed||shared.dirty&&!pending?'failed':busy?'waiting':'ready'
+ $('connectionText').textContent=local?'دفتر الجهاز • لا يتزامن مع الأجهزة الأخرى':pending?'جارٍ الحفظ…':shared.dirty?'تعديلات لم تُحفظ بعد':loading?'جارٍ التحديث…':checkFailed?'تعذر التحديث • تحقق من الاتصال':'آخر مزامنة '+lastChecked+' • نسخة '+shared.rev
+ btn.dataset.action=local?'cloud':'pull'
+ btn.textContent=local?'فتح حسابي السحابي':'تحديث الآن'
+ btn.disabled=busy||!!shared.dirty
+}
+function checkedNow(){
+ lastChecked=new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
+ checkFailed=false
+}
 async function pull(manual=false){
  if(!loginUser||$('join')||loading||pending||shared?.dirty||$('modal').open)return
- loading=true
+ loading=true;showConnection()
  try{
  const previous=shared?.rev
  const info=await request()
@@ -768,8 +819,12 @@ async function pull(manual=false){
  if(info.register){if(!$('join'))profileForm(info);return}
  identity=info
  if(pending||shared?.dirty||$('modal').open||previous!==shared?.rev)return
- if(!manual&&previous===info.rev)return
- const book=decode(info.book)
+ if(previous===info.rev){
+  checkedNow();$('sync').replaceChildren()
+  if(manual)notify('الدفتر محدّث بالفعل')
+  return
+ }
+ const book=decode(info.book);checkedNow()
  if(book.farms.some(f=>f.id===db.active))book.active=db.active
  db=book;shared={write:info.write,rev:info.rev,dirty:false}
  $('sync').replaceChildren()
@@ -777,25 +832,30 @@ async function pull(manual=false){
  render()
  notify(manual?'تم تحديث الدفتر':'')
  }catch(e){
- $('sync').innerHTML=esc(e.message)+' '+button('إعادة الاتصال','pull')+' '+logout
- }finally{loading=false}
+ checkFailed=true; $('sync').innerHTML=esc(e.message)+' '+button('إعادة الاتصال','pull')+' '+logout
+ }finally{loading=false;showConnection()}
 }
 async function push(){
  if(pending||!shared?.dirty)return
- pending=true
+ pending=true;showConnection()
  $('sync').textContent='جارٍ الحفظ على الخادم…'
  try{
  const result=await request({account:identity.account,rev:shared.rev,book:db})
- shared.rev=result.rev;shared.dirty=false
+ shared.rev=result.rev;shared.dirty=false;checkedNow()
  $('sync').replaceChildren()
  render();notify('تم الحفظ على الخادم')
  }catch(e){
  $('sync').innerHTML='<b>لم يتم الحفظ على الخادم.</b> '+esc(e.message)+'<div class="actions">'+button('تنزيل نسختي','backup')+button('إعادة المحاولة','push')+button('فتح أحدث نسخة','reload')+'</div>'
  notify('')
- }finally{pending=false}
+ }finally{pending=false;showConnection()}
 }
-window.addEventListener('focus',()=>pull());window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-setInterval(()=>{if(!document.hidden&&shared&&!document.querySelector('#view input:focus'))pull()},45000)
+function autoPull(){
+ if(!document.hidden&&tab!=='water'&&!document.querySelector('#view input:focus,#view select:focus'))pull()
+}
+window.addEventListener('online',autoPull)
+document.addEventListener('visibilitychange',autoPull)
+window.addEventListener('focus',autoPull);window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+setInterval(autoPull,45000)
       window.addEventListener('beforeunload', (e) => {
         if (shared?.dirty) {
           e.preventDefault()
@@ -1287,6 +1347,7 @@ function season(f){
       function setTab(to) {
         if (!shared)return; if (pending && to !== 'home') return
         tab = to
+        if(innerWidth>=960)window.scrollTo(0,0)
         filters = { zone: '', from: '', to: '' }
         notify('')
         render()
@@ -1727,6 +1788,7 @@ function season(f){
         render()
       }
       function render() {
+        showConnection()
         $('mode').textContent=shared.local?'حفظ على هذا الجهاز فقط':shared.dirty?'تعديلات غير محفوظة':identity.name+' • '+shared.rev
         const f = farm(),
           view = $('view')
@@ -1752,7 +1814,7 @@ function season(f){
           view.innerHTML =
             '<section class="hero"><small>بداية من الصفر</small><h1>أول مزرعة تبدأ من هنا.</h1><p>أضف مزرعتك وابدأ تسجيل الشغل اليومي.</p>' +
             button('＋ إضافة مزرعة', 'addFarm', 'primary') +
-            '</section>'+(shared.local?'<div class="actions">'+button('تسجيل الدخول للحفظ السحابي','cloud')+'</div>':'')
+            '</section>'
           return
         }
         if(f&&Object.hasOwn(groupNames,tab)){view.innerHTML=newPage(tab,f);return}
