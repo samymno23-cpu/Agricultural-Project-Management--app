@@ -1124,7 +1124,7 @@ function rosterOf(f){
 }
 function workerList(f){
  const all=rosterOf(f)
- const found=all.filter(w=>[w.name,w.team].join(' ').includes((filters.search||'').trim()))
+ const found=all.filter(w=>!filters.worker || title(w.name)===filters.worker)
  if(!all.length)return '<h2>يوميات العمالة</h2>'
  const teams=new Map()
  for(const w of found){
@@ -1197,7 +1197,7 @@ function officeRows(k){
  const f=farm()
  const xs=k==='cash'?cashRows(f):[...f[k]]
  if(k==='stock')for(const l of completed(f))if(l.issue)for(const a of l.materials)xs.push({name:a.name,unit:a.unit,qty:a.total,kind:'صرف • '+l.type,date:l.date,auto:true,note:zoneName(f,l.zone)})
- return xs.filter(a=>period(a)&&(!filters.search||[a.name,a.note,...describe(k,a)].join(' ').includes(filters.search))).sort((a,b)=>b.date.localeCompare(a.date))
+ return xs.filter(a=>period(a)&&(k!=='workers'||!filters.worker||title(a.name)===filters.worker)&&(!filters.search||[a.name,a.note,...describe(k,a)].join(' ').includes(filters.search))).sort((a,b)=>b.date.localeCompare(a.date))
 }
 function exportOffice(){
  const rows=[['المزرعة','التاريخ','القسم','الاسم أو البيان','التفاصيل','ملاحظات','الحركة بالجنيه','مستحق العامل','المسدد للعامل','الكمية','الوحدة']]
@@ -1211,9 +1211,10 @@ function officePage(k,f){
  let h='<div class="row"><h1>'+areas[k]+'</h1>'+button('＋ '+({cash:'حركة',stock:'حركة',workers:'يومية',tools:'معدة'})[k],'entry','primary')+'</div><p>'+esc(f.name)+'</p>'
  if(k==='stock')h+=supplyPlan(f)+'<h2>الأرصدة الحالية</h2><div class="balances">'+inventory(f).map(a=>'<article><b>'+esc(a.n)+'</b><h2>'+fmt(a.count/1000)+' '+esc(a.u)+'</h2><small>'+ (a.count<=grams(a.limit)?'⚠ عند حد التنبيه أو أقل':'حد التنبيه '+fmt(a.limit))+'</small></article>').join('')+'</div><h2>حركة المخزن</h2>'
  if(k==='cash')h+='<p class="muted">تشمل المسدد في التكاليف والمدفوع للعامل والمسدد في المقاولات تلقائيًا بتاريخ العملية. سجّل كل مبلغ مرة واحدة.</p>'
- h+='<section class="panel noPrint"><div class="pairs">'+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+'</div>'+input('search','بحث',filters.search,'search')+'<div class="actions">'+button('تطبيق','filter','primary')+button('مسح','clear')+button('CSV','officeCSV')+button('طباعة','print')+'</div></section>'
+ h+='<section class="panel noPrint"><div class="pairs">'+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+'</div>'+(k==='workers'?select('worker','اسم العامل',[['','كل العمال'],...executorOptions(f,false)],filters.worker):input('search','بحث',filters.search,'search'))+'<div class="actions">'+button('تطبيق','filter','primary')+button('مسح','clear')+button('CSV','officeCSV')+button('طباعة','print')+'</div></section>'
  if(k==='cash')h+=cashCards(rows)
  if(k==='workers'){
+  if(filters.worker||filters.from||filters.to) h+='<p>'+esc([filters.worker||'كل العمال',filters.from&&'من '+filters.from,filters.to&&'إلى '+filters.to].filter(Boolean).join(' • '))+'</p>'
   h+=workerList(f)
   const group=new Map()
   for(const a of rows){
@@ -1467,7 +1468,7 @@ function season(f){
         check(number(total), 'إجمالي الخامة صغير جدًا أو خارج النطاق.')
         return { name: clean, rate: +rate, unit, basis, total }
       }
-      function executorOptions(f) {
+      function executorOptions(f, includeExternal=true) {
         const people = new Map()
         function add(name,team) {
           const n = title(name)
@@ -1475,7 +1476,7 @@ function season(f){
         }
         for(const w of rosterOf(f)) add(w.name,w.team)
         for(const w of f.workers) add(w.name)
-        for(const l of f.logs) add(l.contractor)
+        if(includeExternal) for(const l of f.logs) add(l.contractor)
         return [...people].sort((a,b)=>a[0].localeCompare(b[0],'ar'))
       }
       function executorFields(f,old) {
@@ -1765,7 +1766,7 @@ function season(f){
         return '<p class="panelShift">المساحة الاسمية للقطاعات المسجلة '+fmt(total)+' فدان • مجموع مساحات التحولات '+fmt(area)+' فدان'+(total>area?' • فرق غير موزع '+fmt(total-area)+' فدان':'')+'</p>'
       }
       document.getElementById('view').addEventListener('change',e=>{
-        if(e.target.matches('select[name=zone],select[name=executor]')&&['log','report','accounts'].includes(tab))
+        if((tab==='workers'&&e.target.matches('select[name=worker]')) || (e.target.matches('select[name=zone],select[name=executor]')&&['log','report','accounts'].includes(tab)))
           e.target.closest('section')?.querySelector('[data-action=filter]')?.click()
       })
       function filtersBox(f, weekly = false) {
@@ -2128,7 +2129,7 @@ function season(f){
             case 'shiftReport':filters={zone:id};tab='report';render();window.scrollTo(0,0);break
             case 'zoneLog':filters={zone:id};tab='log';render();window.scrollTo(0,0);break
             case 'workerDay':if(tab==='workers'&&rosterOf(farm()).some(w=>w.name===id))officeEditor('workers','',id);break
-            case 'entry':officeEditor(tab,id);break
+            case 'entry':officeEditor(tab,id,tab==='workers'&&!id?filters.worker||'':'');break
             case 'officeCSV':exportOffice();break
             case 'history':download('archive.json',JSON.stringify(farm().history),'application/json');break
             case 'share':shareSummary();break
