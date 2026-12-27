@@ -353,7 +353,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
     <header>
       <div class="row">
         <div>
-          <strong>AGRO·AI <small>71.4</small></strong><br /><small><span id="mode">دفتر المزرعة</span></small>
+          <strong>AGRO·AI <small>71.5</small></strong><br /><small><span id="mode">دفتر المزرعة</span></small>
         </div>
         <button id="theme" data-action="theme">ليلي</button><label for="farmPick"
           ><span class="sr">المزرعة</span
@@ -1424,6 +1424,7 @@ function season(f){
             input('trees', 'عدد الأشجار', old?.trees, 'number', 'min=0 max=100000000 step=1') +
             '</div>' +
             input('variety','الصنف',old?.variety,'text','maxlength=150')+input('year','سنة الزراعة',old?.year,'number','min=1800 max='+day().slice(0,4))+
+            '<div class="pairs">'+input('reportSector','اسم القطاع للتقارير (اختياري)',old?.reportSector,'text','maxlength=150')+input('reportSectorArea','مساحة القطاع الاسمية بالفدان (اختياري)',old?.reportSectorArea,'number','min=.001 max=1000000 step=.001')+'</div><p class="muted">للمزارع الجديدة: استخدم نفس اسم القطاع ومساحته لكل التحولات التابعة له. اتركهما فارغين للاحتفاظ بالتقسيم الحالي.</p>'+
             '<div class="pairs">'+input('lat','خط العرض',old?.lat,'number','min=-90 max=90 step=any')+input('lng','خط الطول',old?.lng,'number','min=-180 max=180 step=any')+'</div>',
           (v) => {
             const name = title(v.name)
@@ -1432,7 +1433,10 @@ function season(f){
             check(Number.isInteger(trees) && trees >= 0, 'راجع عدد الأشجار')
             check(Boolean(v.lat)===Boolean(v.lng),'اكتب الإحداثيين معًا أو اتركهما فارغين')
             check(!f.zones.some(a=>a.id!==id&&a.name===name),'اسم الحوشة مستخدم')
-            const z = { ...old, id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety),year:v.year,lat:v.lat?+v.lat:null,lng:v.lng?+v.lng:null }
+            const reportSector=title(v.reportSector), reportSectorArea=v.reportSectorArea?+v.reportSectorArea:null
+            check(!reportSectorArea||reportSector,'اكتب اسم القطاع مع مساحته')
+            check(!reportSector||!f.zones.some(x=>x.id!==id&&title(x.reportSector)===reportSector&&(+x.reportSectorArea||0)!==(+reportSectorArea||0)),'استخدم نفس مساحة القطاع المسجلة للتحولات الأخرى')
+            const z = { ...old, id: old?.id || freshId(), name, area: +v.area, trees, variety: title(v.variety),year:v.year,lat:v.lat?+v.lat:null,lng:v.lng?+v.lng:null,reportSector,reportSectorArea }
             save((x) => {
               const list = x.farms.find((y) => y.id === f.id).zones
               if (old) list[list.findIndex((y) => y.id === id)] = z
@@ -1671,7 +1675,39 @@ function season(f){
           preview()
         })
       }
+      // Report scopes are farm-specific; group units by existing sector definition.
+      function consumptionScopes(f) {
+        const grouped=new Map(), declared=(f.irrigationSectors||[]).filter(x=>+x.area>0)
+        const stem=x=>title(x).split('•')[0].trim().replace(/\s+(?:فدان|أفدنة|ف)$/u,'')
+        const add=(key,label,area)=>{if(!grouped.has(key))grouped.set(key,{key,label,area,ids:new Set()});return grouped.get(key)}
+        for(const d of declared)add('sector:'+d.id,'قطاع '+fmt(d.area)+' فدان • '+stem(d.name),+d.area)
+        for(const z of f.zones){
+          const custom=title(z.reportSector)
+          if(custom){
+            const area=+z.reportSectorArea||0
+            add('custom:'+custom,'قطاع '+custom+(area?' • '+fmt(area)+' فدان':''),area).ids.add(z.id)
+            continue
+          }
+          const hasGroup=z.shiftGroup!==undefined&&z.shiftGroup!==null&&z.shiftGroup!==''
+          const exact=declared.find(d=>hasGroup&&String(d.area)===String(z.shiftGroup)&&stem(d.name)===stem(z.name))
+          const byArea=hasGroup?declared.filter(d=>String(d.area)===String(z.shiftGroup)):[]
+          const byName=!hasGroup?declared.filter(d=>stem(d.name)===stem(z.name)):[]
+          const matched=exact||(byArea.length===1?byArea[0]:null)||(byName.length===1?byName[0]:null)
+          if(matched){grouped.get('sector:'+matched.id).ids.add(z.id);continue}
+          if(hasGroup&&+z.shiftGroup>0){
+            add('group:'+z.shiftGroup,'قطاع '+fmt(z.shiftGroup)+' فدان',+z.shiftGroup).ids.add(z.id)
+          }
+        }
+        return [...grouped.values()].filter(g=>g.ids.size).sort((a,b)=>a.area-b.area||a.label.localeCompare(b.label,'ar'))
+      }
+      function scopeOptions(f) {
+        return [['','كل المزرعة'],...consumptionScopes(f).map(g=>[g.key,g.label]),...f.zones.map(z=>[z.id,z.name])]
+      }
+      function scopeLabel(f,value) {
+        return value?(consumptionScopes(f).find(g=>g.key===value)?.label||zoneName(f,value)):'كل المزرعة'
+      }
       function logList(f, archived = false) {
+        const scope=filters.zone?consumptionScopes(f).find(g=>g.key===filters.zone):null
         return f.logs
           .filter(
             (x) =>
@@ -1683,7 +1719,7 @@ function season(f){
                 [x.type, x.deal?.party, x.contractor, x.notes, ...x.materials.map((m) => m.name)]
                   .join(' ')
                   .includes(filters.search.trim())) &&
-              (!filters.zone || x.zone === filters.zone) &&
+              (!filters.zone || (scope?scope.ids.has(x.zone):x.zone === filters.zone)) &&
               (!filters.from || x.date >= filters.from) &&
               (!filters.to || x.date <= filters.to),
           )
@@ -1772,7 +1808,7 @@ function season(f){
       function filtersBox(f, weekly = false) {
         return (
           '<section class="panel noPrint"><div class="pairs">' +
-          select('zone', 'الحوشة أو التحولة', [['', 'كل الحوش والتحولات'], ...f.zones.map((z) => [z.id, z.name])], filters.zone) +
+          select('zone', 'القطاع أو الحوشة / التحولة', scopeOptions(f), filters.zone) +
           select('kind', 'طريقة التنفيذ', [['', 'الكل'], ...jobs], filters.kind) +
           select(
             'state',
@@ -1896,9 +1932,10 @@ function season(f){
       function csv() {
         if(['report','consumption'].includes(tab)&&filters.material){
           const f=farm(), name=filters.material,{entries,sums}=materialUsage(logList(f),name)
-          const data=[['المزرعة','العنصر','التاريخ','الحوشة','العملية','الكمية','الوحدة'],
-            ...entries.map(e=>[f.name,name,e.log.date,zoneName(f,e.log.zone),e.log.type,e.quantity,e.unit]),
-            ...sums.map(([u,n])=>[f.name,name,'','','الإجمالي',n,u])]
+          const scope=scopeLabel(f,filters.zone)
+          const data=[['المزرعة','القطاع / نطاق التقرير','العنصر','التاريخ','الحوشة','العملية','الكمية','الوحدة'],
+            ...entries.map(e=>[f.name,scope,name,e.log.date,zoneName(f,e.log.zone),e.log.type,e.quantity,e.unit]),
+            ...sums.map(([u,n])=>[f.name,scope,name,'','','الإجمالي',n,u])]
           const quote=v=>'"'+(typeof v==='string'&&/^\s*[=+\-@]/.test(v)?"'":'')+String(v??'').replaceAll('"','""')+'"'
           download('material-consumption-'+day()+'.csv','\uFEFF'+data.map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8')
           return
@@ -2024,11 +2061,11 @@ function season(f){
           return
         }
         if (tab === 'consumption') {
-          view.innerHTML='<h1>استهلاك الخامات</h1><p>'+esc(f.name)+' • اختر عنصرًا وفترة محددة لعرض إجمالي الاستهلاك الفعلي.</p>'+
+          view.innerHTML='<h1>استهلاك الخامات</h1><p>'+esc(f.name)+' • اختر الخام والقطاع أو المزرعة بالكامل والفترة لعرض الاستهلاك الفعلي.</p>'+
            '<section class="panel noPrint"><div class="pairs">'+select('material','العنصر / الخامة',[['','اختر عنصرًا مثل يوريا'],...materialNames(f).map(n=>[n,n])],filters.material)+
-           select('zone','الحوشة أو التحولة',[['','كل الحوش والتحولات'],...f.zones.map(z=>[z.id,z.name])],filters.zone)+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+
+           select('zone','القطاع أو الحوشة / التحولة',scopeOptions(f),filters.zone)+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+
            '</div><div class="actions">'+button('عرض الاستهلاك','filter','primary')+button('آخر ٧ أيام','week')+button('إلغاء الفلاتر','clear')+'</div></section>'+
-           (filters.material?'<p>'+esc((filters.zone?zoneName(f,filters.zone):'كل الحوش والتحولات')+' • '+(filters.from||'من البداية')+' إلى '+(filters.to||'آخر تسجيل'))+'</p>'+materialUsagePanel(f,logList(f),filters.material):'<section class="panel"><p class="empty">اختر العنصر من القائمة لعرض كميته وحده.</p></section>')
+           (filters.material?'<p>'+esc(scopeLabel(f,filters.zone)+' • '+(filters.from||'من البداية')+' إلى '+(filters.to||'آخر تسجيل'))+'</p>'+materialUsagePanel(f,logList(f),filters.material):'<section class="panel"><p class="empty">اختر العنصر من القائمة لعرض كميته وحده.</p></section>')
           return
         }
         if (tab === 'home') {
@@ -2073,7 +2110,7 @@ function season(f){
         }
         if (tab === 'report') {
           if(filters.material){
-            view.innerHTML='<h1>تقرير استهلاك عنصر</h1><p>'+esc(f.name+' • '+(filters.zone?zoneName(f,filters.zone):'كل الحوش والتحولات')+' • '+(filters.from||'من البداية')+' إلى '+(filters.to||'آخر تسجيل'))+'</p>'+filtersBox(f,true)+materialUsagePanel(f,rows,filters.material)
+            view.innerHTML='<h1>تقرير استهلاك عنصر</h1><p>'+esc(f.name+' • '+scopeLabel(f,filters.zone)+' • '+(filters.from||'من البداية')+' إلى '+(filters.to||'آخر تسجيل'))+'</p>'+filtersBox(f,true)+materialUsagePanel(f,rows,filters.material)
             return
           }
           const done = rows.filter((l) => l.state === 'done'),
@@ -2083,7 +2120,7 @@ function season(f){
             esc(
               f.name +
                 ' • ' +
-                (filters.zone ? zoneName(f, filters.zone) : 'كل الحوش') +
+                scopeLabel(f,filters.zone) +
                 (filters.executor ? ' • '+(filters.executor===':none:'?'بدون منفّذ مسجّل':'المنفّذ '+filters.executor) : '') +
                 ' • ' +
                 (filters.from || 'من البداية') +
