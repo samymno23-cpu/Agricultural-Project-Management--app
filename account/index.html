@@ -1766,7 +1766,7 @@ function season(f){
         return '<p class="panelShift">المساحة الاسمية للقطاعات المسجلة '+fmt(total)+' فدان • مجموع مساحات التحولات '+fmt(area)+' فدان'+(total>area?' • فرق غير موزع '+fmt(total-area)+' فدان':'')+'</p>'
       }
       document.getElementById('view').addEventListener('change',e=>{
-        if((tab==='workers'&&e.target.matches('select[name=worker]')) || (e.target.matches('select[name=zone],select[name=executor]')&&['log','report','accounts'].includes(tab)))
+        if((tab==='workers'&&e.target.matches('select[name=worker]')) || (e.target.matches('select[name=zone],select[name=executor],select[name=material]')&&['log','report','accounts'].includes(tab)))
           e.target.closest('section')?.querySelector('[data-action=filter]')?.click()
       })
       function filtersBox(f, weekly = false) {
@@ -1785,6 +1785,7 @@ function season(f){
             filters.state,
           ) +
           select('executor','المنفّذ',[['','كل المنفّذين'],...executorOptions(f),[':none:','بدون منفّذ مسجّل']],filters.executor) +
+          (tab==='report'?select('material','العنصر / الخامة',[['','كل الخامات'],...materialNames(f).map(n=>[n,n])],filters.material):'') +
           input('search', 'بحث بالخامة أو التفاصيل', filters.search) +
           input('from', 'من', filters.from, 'date') +
           input('to', 'إلى', filters.to, 'date') +
@@ -1844,6 +1845,34 @@ function season(f){
           (meta.length?'<small>'+esc(meta.join(' • '))+'</small>':'')+
           (l.parts.length>1?'<details><summary>تفاصيل التحويلات'+(edit?' والتعديل':'')+'</summary>'+l.parts.map(p=>edit?logCard(f,p):'<p><b>'+esc(zoneName(f,p.zone))+'</b> • '+fmt(p.area)+' فدان<br>'+esc(p.materials.map(m=>m.name+' '+fmt(m.total)+' '+m.unit).join('، '))+'</p>').join('')+'</details>':'')+'</article>'
       }
+      // Actual consumption only. Read source operations, not grouped programs or stock debits.
+      function materialNames(f) {
+        return [...new Set([...f.logs.filter(l=>!l.archived).flatMap(l=>l.materials.map(m=>title(m.name))),...(f.stock||[]).map(m=>title(m.name))].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'))
+      }
+      function materialUsage(rows, name) {
+        const entries=[], sums=new Map()
+        for(const l of rows) {
+          if(l.archived||l.state!=='done')continue
+          for(const m of l.materials) {
+            if(title(m.name)!==name)continue
+            const unit=m.unit==='جم'?'كجم':m.unit==='مل'?'لتر':m.unit
+            const quantity=Number(m.total)/(m.unit==='جم'||m.unit==='مل'?1000:1)
+            if(!Number.isFinite(quantity))continue
+            sums.set(unit,(sums.get(unit)||0)+quantity)
+            entries.push({log:l,unit,quantity})
+          }
+        }
+        return {entries,sums:[...sums]}
+      }
+      function materialUsagePanel(f, rows, name) {
+        const {entries,sums}=materialUsage(rows,name)
+        return '<section class="panel"><h2>استهلاك '+esc(name)+'</h2><p class="muted">الكمية المستخدمة في العمليات المنفذة فقط خلال الفترة المحددة، سواء خُصمت من المخزن أو لا. التوريد والصرف اليدوي غير مشمولين.</p>'+
+          '<div class="cards">'+(sums.length?sums.map(([u,n])=>metric('إجمالي '+name,fmt(n)+' '+u)).join(''):metric('إجمالي الاستهلاك','0'))+
+          metric('عدد العمليات',new Set(entries.map(e=>e.log.id)).size)+'</div>'+
+          '<div class="actions noPrint">'+button('تنزيل CSV','csv','primary')+button('طباعة / PDF','print')+'</div>'+
+          '<details><summary>تفاصيل استهلاك '+esc(name)+' (حسب العملية)</summary>'+
+          (entries.length?entries.map(e=>'<p><b>'+esc(e.log.date+' • '+zoneName(f,e.log.zone)+' • '+e.log.type)+'</b><br>'+esc(fmt(e.quantity)+' '+e.unit)+'</p>').join(''):'<p class="empty">لا يوجد استهلاك مسجل لهذا العنصر في الفترة.</p>')+'</details></section>'
+      }
       function totals(rows) {
         const m = new Map()
         for (const r of rows)
@@ -1865,6 +1894,15 @@ function season(f){
         setTimeout(() => URL.revokeObjectURL(u), 30000)
       }
       function csv() {
+        if(tab==='report'&&filters.material){
+          const f=farm(), name=filters.material,{entries,sums}=materialUsage(logList(f),name)
+          const data=[['المزرعة','العنصر','التاريخ','الحوشة','العملية','الكمية','الوحدة'],
+            ...entries.map(e=>[f.name,name,e.log.date,zoneName(f,e.log.zone),e.log.type,e.quantity,e.unit]),
+            ...sums.map(([u,n])=>[f.name,name,'','','الإجمالي',n,u])]
+          const quote=v=>'"'+(typeof v==='string'&&/^\s*[=+\-@]/.test(v)?"'":'')+String(v??'').replaceAll('"','""')+'"'
+          download('material-consumption-'+day()+'.csv','\uFEFF'+data.map(row=>row.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8')
+          return
+        }
         const f = farm(),
           rows = [
             [
@@ -2026,6 +2064,10 @@ function season(f){
           return
         }
         if (tab === 'report') {
+          if(filters.material){
+            view.innerHTML='<h1>تقرير استهلاك عنصر</h1><p>'+esc(f.name+' • '+(filters.zone?zoneName(f,filters.zone):'كل الحوش والتحولات')+' • '+(filters.from||'من البداية')+' إلى '+(filters.to||'آخر تسجيل'))+'</p>'+filtersBox(f,true)+materialUsagePanel(f,rows,filters.material)
+            return
+          }
           const done = rows.filter((l) => l.state === 'done'),
             used = totals(rows), batches=programRows(f,rows), executed=batches.filter(l=>l.state==='done').length
           view.innerHTML =
@@ -2184,6 +2226,7 @@ function season(f){
               const inputVals = Object.fromEntries(
                 [...box.querySelectorAll('[name]')].map((x) => [x.name, x.value]),
               )
+              if(tab==='report'&&inputVals.material)inputVals.state='done'
               if (b.dataset.action === 'week') {
                 filters = inputVals
                 goReport()
