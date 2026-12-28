@@ -353,7 +353,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
     <header>
       <div class="row">
         <div>
-          <strong>AGRO·AI <small>71.5</small></strong><br /><small><span id="mode">دفتر المزرعة</span></small>
+          <strong>AGRO·AI <small>71.6</small></strong><br /><small><span id="mode">دفتر المزرعة</span></small>
         </div>
         <button id="theme" data-action="theme">ليلي</button><label for="farmPick"
           ><span class="sr">المزرعة</span
@@ -366,7 +366,7 @@ nav{display:grid;grid-template-columns:repeat(6,1fr);padding:6px;gap:4px}nav but
     <main>
       <button id="installApp" class="primary noPrint" hidden>تثبيت دفتر المزرعة على هذا الجهاز</button>
       <div id="sync" role="status" class="noPrint">جارٍ فتح دفترك…</div><div class="shell"><nav hidden id="nav" aria-label="التنقل">
-        <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button><button data-tab="report">التقارير</button><button data-tab="consumption">استهلاك الخامات</button><button data-tab="zones">الحوش</button><button data-tab="stock">المخزن</button><button data-tab="workers">العمالة</button><button data-tab="cash">الخزينة</button><button data-tab="accounts">المقاولات</button><button data-tab="tools">المعدات</button><button data-tab="season">الموسم</button><button data-tab="weather">الطقس</button><button data-tab="field">المتابعة</button><button data-tab="costs">التكاليف</button><button data-tab="water">حساب الري</button><button data-tab="settings">المزارع والنسخ</button>
+        <button data-tab="home">الرئيسية</button><button data-tab="log">سجل العمليات</button><button data-tab="report">التقارير</button><button data-tab="consumption">استهلاك الخامات</button><button data-tab="zones">الحوش</button><button data-tab="stock">المخزن</button><button data-tab="workers">العمالة</button><button data-tab="cash">الخزينة</button><button data-tab="accounts">المقاولات</button><button data-tab="tools">المعدات</button><button data-tab="season">الموسم</button><button data-tab="weather">الطقس</button><button data-tab="field">المتابعة</button><button data-tab="pest">وقاية النبات</button><button data-tab="costs">التكاليف</button><button data-tab="water">حساب الري</button><button data-tab="settings">المزارع والنسخ</button>
       </nav>
       <div class="workArea">
       <div id="connection" class="noPrint" hidden><span id="connectionText"></span><button id="refreshBook" data-action="pull">تحديث الآن</button></div>
@@ -1100,8 +1100,137 @@ function inventory(f){
  for(const l of completed(f))if(l.issue)for(const a of l.materials)add(a.name,a.unit,-grams(a.total))
  return [...m.values()]
 }
+
+ // IPM: field observations and comparisons, never automatic pesticide instructions.
+ const ipmMetrics=[['percent','نسبة الإصابة (%)'],['trap','حشرة / مصيدة / يوم'],['sample','حشرة / وحدة فحص']]
+ const ipmUnits={percent:'%',trap:'حشرة/مصيدة/يوم',sample:'حشرة/وحدة فحص'}
+ const ipmChoices=[['observe','رصد ومتابعة'],['diagnose','فحص وتشخيص'],['culture','تدخل زراعي / ميكانيكي'],['bio','مكافحة حيوية'],['treat','معاملة وقاية نبات'],['closed','إغلاق الحالة']]
+ const ipmPhases=['غير محدد','سكون','نمو خضري','تزهير','عقد','نمو الثمار','نضج','بعد الحصاد']
+ const ipmNames=['ذبابة الزيتون','عثة الزيتون (Prays)','الحشرة القشرية','حشرة البسيلا','عين الطاووس','أنثراكنوز','فيرتيسيليوم','أعفان الجذور','أعراض غير مشخصة']
+ const ipmList=f=>f.ipm||[]
+ const ipmInt=(v,min=0,max=100000000)=>Number.isSafeInteger(v)&&v>=min&&v<=max
+ const ipmOK=(m,n,c,d)=>ipmInt(n,1)&&ipmInt(c)&&(m!=='percent'||c<=n)&&(m!=='trap'||ipmInt(d,1,365))
+ const ipmValue=(m,n,c,d)=>m==='percent'?100*c/n:m==='trap'?c/n/d:c/n
+ const ipmStart=a=>ipmValue(a.method,a.sample,a.count,a.days)
+ const ipmAfter=a=>a.reviewDate?ipmValue(a.method,a.reviewSample,a.reviewCount,a.reviewDays):null
+ const ipmDue=a=>a.decision!=='closed'&&!a.reviewDate&&a.next&&a.next<=day()
+ const ipmOver=a=>a.threshold!==null&&ipmStart(a)>=a.threshold
+ const ipmDecision=a=>ipmChoices.find(x=>x[0]===a.decision)?.[1]||a.decision
+ function validateIPM(f){
+  f.ipm??=[]
+  check(arr(f.ipm),'بيانات وقاية النبات غير صالحة.')
+  const ids=new Set()
+  for(const a of f.ipm){
+    check(a&&typeof a.id==='string'&&a.id&&!ids.has(a.id)&&validDate(a.date)&&f.zones.some(z=>z.id===a.zone)&&
+      typeof a.name==='string'&&a.name.trim()&&ipmMetrics.some(m=>m[0]===a.method)&&ipmPhases.includes(a.phase)&&
+      ipmChoices.some(x=>x[0]===a.decision)&&ipmOK(a.method,a.sample,a.count,a.days)&&
+      [a.source,a.action,a.observer,a.note,a.logId,a.reviewNote].every(x=>typeof x==='string')&&
+      (a.threshold===null||Number.isFinite(a.threshold)&&a.threshold>=0&&(a.method!=='percent'||a.threshold<=100)&&a.source.trim())&&
+      (!a.next||validDate(a.next)&&a.next>=a.date)&&
+      (a.reviewDate===''&&a.reviewSample===null&&a.reviewCount===null&&a.reviewDays===null||
+        validDate(a.reviewDate)&&a.reviewDate>=a.date&&ipmOK(a.method,a.reviewSample,a.reviewCount,a.reviewDays)),
+      'راجع بيانات رصد الآفة أو إعادة الفحص.')
+    ids.add(a.id)
+  }
+ }
+ function ipmEditor(id,zoneId=''){
+  const f=farm(),old=ipmList(f).find(a=>a.id===id),a=old||{}
+  check(!id||old,'السجل غير متاح.')
+  check(f.zones.length,'أضف حوشة أو تحويلة أولاً.')
+  const choices=f.logs.filter(l=>!l.archived&&l.state==='done'&&['رش','مكافحة'].includes(l.type))
+    .sort((x,y)=>y.date.localeCompare(x.date)).map(l=>[l.id,l.date+' • '+zoneName(f,l.zone)+' • '+l.type+' • '+l.materials.map(m=>m.name).join('، ')])
+  if(a.logId&&!choices.some(x=>x[0]===a.logId))choices.push([a.logId,'عملية مؤرشفة أو غير متاحة'])
+  const numField=(key,label,max=100000000,required=false,min=0)=>input(key,label,a[key]??'','number',(required?'required ':'')+'min='+min+' max='+max+' step=1')
+  let h='<section class="panel"><h3>١. المعاينة الحقلية</h3><div class="pairs">'+
+    input('date','تاريخ الرصد',a.date||day(),'date','required max="'+day()+'"')+
+    select('zone','الحوشة / التحويلة',[['','اختر التحويلة'],...f.zones.map(z=>[z.id,z.name])],a.zone||zoneId||'')+'</div>'+
+    input('name','الآفة / المرض / العرض',a.name,'text','required maxlength=150 list="ipmNames"')+
+    '<datalist id="ipmNames">'+ipmNames.map(n=>option(n,n)).join('')+'</datalist><div class="pairs">'+
+    select('phase','المرحلة',names(ipmPhases),a.phase||'غير محدد')+
+    input('observer','القائم بالفحص',a.observer,'text','maxlength=100')+
+    select('method','مؤشر القياس',ipmMetrics,a.method||'percent')+
+    numField('sample','عدد المفحوص / المصائد',100000000,true,1)+numField('count','عدد المصاب / إجمالي الحشرات',100000000,true)+
+    numField('days','مدة تعريض المصائد بالأيام (للمصائد فقط)',365,false,1)+'</div><p id="ipmPreview" role="status" class="muted"></p>'+
+    input('note','الأعراض والظروف وملاحظات المعاينة',a.note,'text','maxlength=400')+'</section>'+
+    '<section class="panel"><h3>٢. القرار الفني</h3><p class="muted">العتبة اختيارية يحددها المهندس بوحدة المؤشر ومصدرها؛ بلوغها تنبيه للمراجعة وليس أمرًا بالرش.</p><div class="pairs">'+
+    input('threshold','عتبة التدخل',a.threshold??'','number','min=0 max=100000000 step=any')+
+    input('source','مرجع العتبة أو سبب اختيارها',a.source,'text','maxlength=150')+
+    select('decision','القرار',ipmChoices,a.decision||'observe')+
+    input('next','موعد المراجعة القادمة',a.next,'date')+'</div>'+
+    input('action','الإجراء / سبب القرار',a.action,'text','maxlength=400')+
+    select('logId','ربط معاملة منفذة (اختياري)',[['','بدون ربط'],...choices],a.logId||'')+
+    '<small>لا ينشئ سجل الرصد صرفًا أو عملية رش. سجل المنتج والجرعة والتنفيذ مرة واحدة في سجل العمليات.</small></section>'+
+    '<section class="panel"><h3>٣. إعادة الفحص وتقييم النتيجة (اختياري)</h3><p class="muted">أعد الفحص بنفس المؤشر وطريقة أخذ العينات.</p><div class="pairs">'+
+    input('reviewDate','تاريخ إعادة الفحص',a.reviewDate,'date','max="'+day()+'"')+
+    numField('reviewSample','عدد المفحوص / المصائد بعد',100000000,false,1)+numField('reviewCount','عدد المصاب / الحشرات بعد')+
+    numField('reviewDays','مدة المصائد بعد (يوم)',365,false,1)+'</div>'+
+    input('reviewNote','النتيجة والملاحظات',a.reviewNote,'text','maxlength=400')+'</section>'
+  openEditor(old?'تعديل رصد وقاية النبات':'رصد آفة أو مرض',h,v=>{
+    const num=x=>x===''||x==null?null:Number(x)
+    const row={id:id||freshId(),name:title(v.name),date:v.date,zone:v.zone,phase:v.phase,observer:title(v.observer),
+      method:v.method,sample:num(v.sample),count:num(v.count),days:v.method==='trap'?num(v.days):null,
+      note:v.note.trim(),threshold:num(v.threshold),source:title(v.source),decision:v.decision,next:v.next,
+      action:v.action.trim(),logId:v.logId,reviewDate:v.reviewDate,reviewSample:num(v.reviewSample),
+      reviewCount:num(v.reviewCount),reviewDays:v.method==='trap'?num(v.reviewDays):null,reviewNote:v.reviewNote.trim()}
+    check(row.name&&f.zones.some(z=>z.id===row.zone),'اختر التحويلة واكتب اسم الآفة أو العرض.')
+    check(row.date<=day()&&(!row.reviewDate||row.reviewDate<=day()),'لا تسجل معاينة فعلية في المستقبل.')
+    check(ipmOK(row.method,row.sample,row.count,row.days),'راجع الأعداد؛ المصاب لا يتجاوز المفحوص عند حساب النسبة.')
+    check(row.threshold===null||row.source,'حدد مرجع العتبة أو مبررها.')
+    if(row.logId){
+      const l=f.logs.find(l=>l.id===row.logId)
+      check(l?l.state==='done'&&['رش','مكافحة'].includes(l.type)&&l.zone===row.zone&&l.date>=row.date&&(!row.reviewDate||row.reviewDate>=l.date):row.logId===old?.logId,'اربط معاملة منفذة في نفس التحويلة بعد الرصد وقبل إعادة الفحص.')
+    }
+    save(x=>{const f2=x.farms.find(y=>y.id===f.id),items=f2.ipm??=[];if(id){const i=items.findIndex(y=>y.id===id);check(i>=0,'السجل غير متاح.');items[i]=row}else items.push(row)})
+  })
+  const preview=()=>{
+    const v=Object.fromEntries(new FormData($('editor'))),n=+v.sample,c=+v.count,d=+v.days
+    $('ipmPreview').textContent=v.sample!==''&&v.count!==''&&ipmOK(v.method,n,c,d)?'المؤشر المحسوب: '+fmt(ipmValue(v.method,n,c,d))+' '+ipmUnits[v.method]:'أدخل الأعداد لحساب المؤشر تلقائيًا.'
+  }
+  $('editor').addEventListener('input',preview,{signal:editorSession.signal});preview()
+ }
+ function ipmRows(f){
+  const scope=filters.zone?consumptionScopes(f).find(g=>g.key===filters.zone):null
+  return ipmList(f).filter(a=>period(a)&&(!filters.zone||(scope?scope.ids.has(a.zone):a.zone===filters.zone))&&
+    (!filters.search||[a.name,a.phase,a.note,a.action,a.observer].join(' ').includes(filters.search.trim()))).sort((a,b)=>b.date.localeCompare(a.date))
+ }
+ function ipmCard(f,a){
+  const before=ipmStart(a),after=ipmAfter(a),u=ipmUnits[a.method],l=f.logs.find(x=>x.id===a.logId)
+  const state=a.threshold===null?'لم تحدد عتبة':(ipmOver(a)?'بلغ العتبة أو تجاوزها • راجع القرار':'أقل من العتبة')+' ('+fmt(a.threshold)+' '+u+')'
+  return '<article class="'+(ipmDue(a)?'warn':'')+'"><small>'+esc(a.date+' • '+zoneName(f,a.zone)+' • '+a.phase)+'</small><h2>'+esc(a.name)+'</h2>'+
+    '<div class="cards">'+metric('قبل • '+u,fmt(before))+metric('بعد • '+u,after===null?'—':fmt(after))+metric('انخفاض نسبي',after===null||before===0?'—':fmt(100*(before-after)/before)+'%')+'</div>'+
+    '<p>'+esc('الرصد: '+a.count+' / '+a.sample+(a.method==='trap'?' • '+a.days+' يوم':''))+'</p>'+
+    '<p><strong>'+esc(state)+'</strong>'+(a.source?' • '+esc(a.source):'')+'</p>'+
+    '<p>'+esc('القرار: '+ipmDecision(a)+(a.action?' • '+a.action:''))+'</p>'+
+    (a.observer?'<p>'+esc('الفاحص: '+a.observer)+'</p>':'')+
+    (a.next?'<p>'+esc((ipmDue(a)?'⚠ المراجعة مستحقة: ':'المراجعة: ')+a.next)+'</p>':'')+
+    (a.reviewDate?'<p>'+esc('إعادة الفحص: '+a.reviewDate+' • '+a.reviewCount+' / '+a.reviewSample+(a.method==='trap'?' • '+a.reviewDays+' يوم':'')+(a.reviewNote?' • '+a.reviewNote:''))+'</p>':'')+
+    (a.logId?'<p>'+esc(l?'معاملة مرتبطة: '+l.date+' • '+l.type+' • '+l.materials.map(m=>m.name+' '+fmt(m.total)+' '+m.unit).join('، '):'معاملة مرتبطة غير متاحة')+'</p>':'')+
+    (a.note?'<p>'+esc(a.note)+'</p>':'')+'<div class="actions noPrint">'+button('تعديل / تقييم','ipmEdit','',a.id)+'</div></article>'
+ }
+ function ipmPage(f){
+  const rows=ipmRows(f)
+  return '<div class="row"><h1>وقاية النبات • IPM</h1>'+button('＋ رصد جديد','ipmAdd','primary')+'</div><p>'+esc(f.name)+'</p>'+
+    '<p class="muted">ارصد بالمصائد أو العينات، وحدد قرار التدخل بنفسك، ثم أعد الفحص. لا يوصي التطبيق بمبيد أو جرعة تلقائيًا.</p>'+
+    '<section class="panel noPrint"><div class="pairs">'+select('zone','القطاع / التحويلة',scopeOptions(f),filters.zone)+input('search','بحث بالآفة أو العرض',filters.search,'search')+input('from','من',filters.from,'date')+input('to','إلى',filters.to,'date')+'</div><div class="actions">'+button('عرض','filter','primary')+button('مسح','clear')+button('CSV','ipmCSV')+button('طباعة / PDF','print')+'</div></section>'+
+    '<div class="cards">'+metric('معاينات',rows.length)+metric('بلغت العتبة',rows.filter(ipmOver).length)+metric('مراجعات مستحقة',rows.filter(ipmDue).length)+'</div><p class="muted">الانخفاض النسبي مقارنة وصفية وليس دليلًا منفردًا على كفاءة المعاملة.</p>'+
+    (rows.map(a=>ipmCard(f,a)).join('')||'<section class="panel"><p>لا توجد سجلات رصد في الفترة. أضف أول معاينة حقلية.</p></section>')
+ }
+ function ipmReminders(f){
+  const due=ipmList(f).filter(ipmDue)
+  return due.length?'<section class="panel warn"><h2>مراجعات وقاية النبات المستحقة • '+due.length+'</h2>'+due.slice(0,4).map(a=>'<p>'+esc(a.name+' • '+zoneName(f,a.zone)+' • '+a.next)+'</p>').join('')+button('فتح وقاية النبات','showIPM')+'</section>':''
+ }
+ function ipmCSV(){
+  const f=farm(),rows=[['المزرعة','التحويلة','تاريخ الرصد','الآفة','المرحلة','المؤشر','المفحوص','المصاب / المصيد','أيام المصائد','قبل','العتبة','المرجع','القرار','الإجراء','موعد المراجعة','تاريخ إعادة الفحص','المفحوص بعد','المصاب بعد','أيام المصائد بعد','بعد','انخفاض نسبي %','نتيجة المراجعة','الفاحص','ملاحظات','عملية مرتبطة']]
+  for(const a of ipmRows(f)){
+    const b=ipmStart(a),p=ipmAfter(a),l=f.logs.find(x=>x.id===a.logId)
+    rows.push([f.name,zoneName(f,a.zone),a.date,a.name,a.phase,ipmUnits[a.method],a.sample,a.count,a.days,b,a.threshold,a.source,ipmDecision(a),a.action,a.next,a.reviewDate,a.reviewSample,a.reviewCount,a.reviewDays,p,p===null||b===0?'':100*(b-p)/b,a.reviewNote,a.observer,a.note,l?l.date+' '+l.type+' '+l.materials.map(m=>m.name).join('، '):''])
+  }
+  const q=v=>'"'+(typeof v==='string'&&/^\s*[=+@-]/.test(v)?"'":'')+String(v??'').replaceAll('"','""')+'"'
+  download('AGRO-IPM-'+day()+'.csv','\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n'),'text/csv;charset=utf-8')
+ }
 function validateOffice(f){
  validateNew(f)
+ validateIPM(f)
  for(const key in areas){
   f[key]??=[]
   const ids=new Set()
@@ -2019,7 +2148,8 @@ function season(f){
             '</section>'
           return
         }
-        if(f&&Object.hasOwn(groupNames,tab)){view.innerHTML=newPage(tab,f);return}
+        if(f&&tab==='pest'){view.innerHTML=ipmPage(f);return}
+         if(f&&Object.hasOwn(groupNames,tab)){view.innerHTML=newPage(tab,f);return}
         if(f&&tab==='water'){view.innerHTML=irrigation(f);return}
         if(f&&tab==="season"){view.innerHTML=season(f);return}
         if(f&&Object.hasOwn(areas,tab)){view.innerHTML=officePage(tab,f);return}
@@ -2078,12 +2208,12 @@ function season(f){
             '</h1><p>سجّل التنفيذ في الحوشة، وراجع الشغل المتبقي.</p>' +
             button('＋ تسجيل عملية', 'addLog', 'primary') +
             ' ' +
-            button('＋ إضافة حوشة', 'zone') + ' ' + button('استهلاك الخامات','consumptionReport') +
+            button('＋ إضافة حوشة', 'zone') + ' ' + button('استهلاك الخامات','consumptionReport') + ' ' + button('وقاية النبات','showIPM') +
             '</section><div class="cards">' +
             metric('الحوش', f.zones.length) +
             metric('مخططة', active.filter((l) => l.state === 'planned').length) +
             metric('منفذة', active.filter((l) => l.state === 'done').length) +
-            '</div>'+shiftSummary(f)+reminders(f)+dashboard(f)+'<section class="panel"><h2>آخر العمليات</h2>' +
+            '</div>'+shiftSummary(f)+reminders(f)+ipmReminders(f)+dashboard(f)+'<section class="panel"><h2>آخر العمليات</h2>' +
             (active.length
               ? [...active]
                   .sort((a, b) => b.date.localeCompare(a.date))
@@ -2206,6 +2336,10 @@ function season(f){
               chill().catch((err) => notify(err.message))
               break
             case 'showField':setTab('field');break
+             case 'showIPM':setTab('pest');break
+             case 'ipmAdd':ipmEditor(undefined,filters.zone||'');break
+             case 'ipmEdit':ipmEditor(id);break
+             case 'ipmCSV':ipmCSV();break
             case 'newRow':newEditor(tab,id);break
             case 'thisMonth':filters={from:day().slice(0,8)+'01',to:day()};render();break
             case 'exportRows':exportRows();break
